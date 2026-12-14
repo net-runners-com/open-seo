@@ -1,0 +1,103 @@
+import { timingSafeEqual } from "node:crypto";
+import * as http from "node:http";
+import { z } from "zod";
+import { BACKLINK_ENDPOINTS } from "./backlinks/endpoints.ts";
+import { RequestError } from "./backlinks/filters.ts";
+import type { DomainGraph } from "./graph/domain-graph.ts";
+
+const MAX_BODY_BYTES = 1_000_000;
+
+type Reply = { status: number; body: unknown };
+
+export function createServer(options: { graph: DomainGraph; token: string }) {
+  const credentials = Buffer.from(`local:${options.token}`).toString("base64");
+  const expected = Buffer.from(`Basic ${credentials}`);
+
+  return http.createServer((request, response) => {
+    const send = ({ status, body }: Reply) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    const given = Buffer.from(request.headers.authorization ?? "");
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      send({ status: 401, body: envelopeError(40100, "Wrong local token") });
+      return;
+    }
+    handle(request, options.graph).then(send, (error: unknown) => {
+      console.error(request.method, request.url, error);
+      send({ status: 500, body: envelopeError(50000, "Internal error") });
+    });
+  });
+}
+
+async function handle(
+  request: http.IncomingMessage,
+  graph: DomainGraph,
+): Promise<Reply> {
+  const path = new URL(request.url ?? "/", "http://localhost").pathname;
+  if (request.method === "GET" && path === "/local/status") {
+    const { release, domains, links } = graph;
+    return { status: 200, body: { backlinks: { release, domains, links } } };
+  }
+  const body = await readBody(request);
+  if (body === null) {
+    return { status: 413, body: envelopeError(40000, "Request too large") };
+  }
+  return { status: 200, body: envelope(runTask(path, body, graph)) };
+}
+
+/**
+ * Failures come back as a failed task on HTTP 200, as DataForSEO does, so
+ * OpenSEO neither retries them nor reads them as an empty result.
+ */
+function runTask(path: string, body: string, graph: DomainGraph) {
+  const task = (
+    status_code: number,
+    status_message: string,
+    result: unknown[] | null = null,
+  ) => ({
+    status_code,
+    status_message,
+    cost: 0,
+    path: path.split("/").filter(Boolean),
+    result_count: result?.length ?? 0,
+    result,
+  });
+
+  const handler = BACKLINK_ENDPOINTS[path];
+  if (!handler) {
+    return task(50100, `${path} is not supported by the local data server`);
+  }
+  try {
+    const [input] = z.array(z.unknown()).length(1).parse(JSON.parse(body));
+    return task(20000, "Ok.", [handler(graph, input)]);
+  } catch (error) {
+    if (error instanceof RequestError) return task(40501, error.message);
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      return task(40501, `Invalid request: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
+const envelope = (task: unknown) => ({
+  status_code: 20000,
+  status_message: "Ok.",
+  tasks: [task],
+});
+const envelopeError = (status_code: number, status_message: string) => ({
+  status_code,
+  status_message,
+  tasks: [],
+});
+
+async function readBody(request: http.IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
