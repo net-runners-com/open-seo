@@ -27,11 +27,15 @@ export async function openGooglePage(page: Page, url: string): Promise<void> {
   } catch (error) {
     throw new UnavailableError("Google did not load", { cause: error });
   }
-  const challenged =
-    status === 429 ||
-    new URL(page.url()).pathname.startsWith("/sorry/") ||
-    (await page.locator("#captcha-form, .g-recaptcha").count()) > 0;
-  if (challenged) throw new BlockedError("Google asked for a CAPTCHA");
+  const reason =
+    status === 429
+      ? "HTTP 429"
+      : new URL(page.url()).pathname.startsWith("/sorry/")
+        ? "redirected to /sorry/"
+        : (await page.locator("#captcha-form, .g-recaptcha").count()) > 0
+          ? "challenge form on the page"
+          : null;
+  if (reason) throw new BlockedError(`Google refused the request: ${reason}`);
 }
 
 export async function readSerpPage(page: Page): Promise<SerpPage> {

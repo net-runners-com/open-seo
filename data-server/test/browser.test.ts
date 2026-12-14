@@ -95,11 +95,22 @@ test("unrecognised page throws ParseError with its HTML", async () => {
 });
 
 test("a challenge page is a block", async () => {
-  await assert.rejects(openFixture("captcha.html"), BlockedError);
+  await assert.rejects(openFixture("captcha.html"), (error: unknown) => {
+    assert.ok(error instanceof BlockedError);
+    assert.match(error.message, /challenge form/);
+    return true;
+  });
 });
 
 test("HTTP 429 is a block", async () => {
-  await assert.rejects(openFixture("no-results.html", 429), BlockedError);
+  await assert.rejects(
+    openFixture("no-results.html", 429),
+    (error: unknown) => {
+      assert.ok(error instanceof BlockedError);
+      assert.match(error.message, /HTTP 429/);
+      return true;
+    },
+  );
 });
 
 test("local finder lists every business in order, with or without a site", async () => {
