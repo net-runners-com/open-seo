@@ -106,6 +106,58 @@ describe("searchSocialMentions", () => {
     expect((await searchSocialMentions(search)).items).toEqual([]);
   });
 
+  it("reads each PR TIMES release once though the page lists it twice", async () => {
+    const release = `<article><h3><a href="/main/html/rd/p/17.1.html" class="link-title-item"> A &amp; B </a></h3>
+      <time datetime="2026-12-14T19:00:00+0900">37分前</time><a class="link-name-company">Acme</a></article>`;
+    fetchMock.mockResolvedValue(
+      new Response(
+        `<div id="itemThumbnailView">${release}</div><div id="itemListView">${release}</div>`,
+      ),
+    );
+    const result = await searchSocialMentions({
+      query: "税理士",
+      source: "prtimes",
+      sort: "recent",
+    });
+    expect(result.items).toEqual([
+      {
+        url: "https://prtimes.jp/main/html/rd/p/17.1.html",
+        text: "A & B",
+        author: "Acme",
+        date: "2026-12-14T19:00:00+0900",
+        reactions: null,
+        discussionUrl: null,
+      },
+    ]);
+  });
+
+  it("lists the Wikipedia articles that cite a site, once each", async () => {
+    const cites = [
+      { title: "Cats & dogs", url: "https://www.a.jp/1" },
+      { title: "Cats & dogs", url: "https://www.a.jp/2" },
+    ];
+    fetchMock.mockImplementation(async (url) =>
+      Response.json({
+        query: { exturlusage: url.startsWith("https://ja.") ? cites : [] },
+      }),
+    );
+    const result = await searchSocialMentions({
+      query: "www.a.jp",
+      source: "wikipedia",
+      sort: "popular",
+    });
+    expect(asked()[0]).toContain(`euquery=${encodeURIComponent("*.a.jp")}`);
+    expect(result).toMatchObject({
+      total: 1,
+      items: [
+        {
+          url: "https://ja.wikipedia.org/wiki/Cats_%26_dogs",
+          text: "Cats & dogs\nhttps://www.a.jp/1\nhttps://www.a.jp/2",
+        },
+      ],
+    });
+  });
+
   it("links Bluesky posts and asks for links to a domain", async () => {
     fetchMock.mockResolvedValue(
       Response.json({

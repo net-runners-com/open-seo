@@ -7,9 +7,14 @@ import {
   type SocialSource,
 } from "@/types/schemas/social-mentions";
 import { searchBluesky } from "./bluesky";
+import { searchHackerNews } from "./hackernews";
 import { searchHatena } from "./hatena";
+import { searchMastodon } from "./mastodon";
+import { searchNiconico } from "./niconico";
 import { searchNote } from "./note";
+import { searchPrTimes } from "./prtimes";
 import { searchQiita } from "./qiita";
+import { searchWikipedia } from "./wikipedia";
 import { searchYoutube } from "./youtube";
 
 const CACHE_SECONDS = 15 * 60;
@@ -20,8 +25,13 @@ const SEARCHES = {
   hatena: searchHatena,
   note: searchNote,
   bluesky: searchBluesky,
+  prtimes: searchPrTimes,
+  wikipedia: searchWikipedia,
   youtube: searchYoutube,
+  niconico: searchNiconico,
   qiita: searchQiita,
+  hackernews: searchHackerNews,
+  mastodon: searchMastodon,
 };
 
 export async function searchSocialMentions(input: {

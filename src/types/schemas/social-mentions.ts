@@ -4,8 +4,13 @@ export const SOCIAL_SOURCES = [
   "hatena",
   "note",
   "bluesky",
+  "prtimes",
+  "wikipedia",
   "youtube",
+  "niconico",
   "qiita",
+  "hackernews",
+  "mastodon",
 ] as const;
 export type SocialSource = (typeof SOCIAL_SOURCES)[number];
 
@@ -32,7 +37,7 @@ const socialMentionSchema = z.object({
   author: z.string().nullable(),
   date: z.string().nullable(),
   /** Bookmarks, likes or views, whichever the source counts. */
-  reactions: z.number(),
+  reactions: z.number().nullable(),
   discussionUrl: z.string().nullable(),
 });
 export type SocialMention = z.infer<typeof socialMentionSchema>;

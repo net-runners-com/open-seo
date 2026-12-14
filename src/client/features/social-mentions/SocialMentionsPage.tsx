@@ -16,8 +16,13 @@ const SOURCES: Record<SocialSource, { name: string; reaction: string }> = {
   hatena: { name: "Hatena Bookmark", reaction: "Bookmarks" },
   note: { name: "note", reaction: "Likes" },
   bluesky: { name: "Bluesky", reaction: "Likes and reposts" },
+  prtimes: { name: "PR TIMES", reaction: "Likes" },
+  wikipedia: { name: "Wikipedia", reaction: "Likes" },
   youtube: { name: "YouTube", reaction: "Views" },
+  niconico: { name: "Niconico", reaction: "Views" },
   qiita: { name: "Qiita", reaction: "Likes" },
+  hackernews: { name: "Hacker News", reaction: "Points" },
+  mastodon: { name: "Mastodon", reaction: "Likes and boosts" },
 };
 /** Bluesky stops counting here. */
 const TOTAL_CAP = 10_000;
@@ -187,9 +192,11 @@ function Mention({
         {item.text}
       </p>
       <p className="flex flex-wrap items-center gap-x-3 text-xs text-base-content/60">
-        <span>
-          {reaction}: {item.reactions.toLocaleString()}
-        </span>
+        {item.reactions !== null ? (
+          <span>
+            {reaction}: {item.reactions.toLocaleString()}
+          </span>
+        ) : null}
         {item.date ? <span>{formatCompactDate(item.date)}</span> : null}
         <SafeExternalLink
           url={item.url}
