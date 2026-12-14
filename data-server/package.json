@@ -9,6 +9,7 @@
     "setup": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
     "start": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env src/main.ts",
     "measure": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env scripts/measure.ts",
+    "build:graph": "node scripts/build-graph.ts",
     "test": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env --test 'test/*.test.ts'",
     "types:check": "tsc --noEmit"
   },
