@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Link2,
   MessageSquare,
+  MessagesSquare,
   Search,
   Sparkles,
   TrendingUp,
@@ -70,6 +71,11 @@ const projectNavItems = [
     icon: MessageSquare,
   },
   {
+    to: "/p/$projectId/social-mentions" as const,
+    label: "Social Mentions",
+    icon: MessagesSquare,
+  },
+  {
     to: "/p/$projectId/reports" as const,
     label: "Reports",
     icon: FileText,
@@ -126,6 +132,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/backlinks"),
         byPath("/p/$projectId/brand-lookup"),
         byPath("/p/$projectId/prompt-explorer"),
+        byPath("/p/$projectId/social-mentions"),
       ],
     },
     {
