@@ -1,8 +1,11 @@
+import type { RankTrackingConfig } from "@/types/schemas/rank-tracking";
+
 // Data-source picker for a rank tracking config: DataForSEO (paid credits)
-// or the self-hosted runner (free), with the runner-only local pack toggle.
+// the self-hosted runner (free) with its local pack toggle, or the project's
+// Search Console connection (free).
 export function RunnerProviderFields(props: {
-  provider: "dataforseo" | "runner";
-  onProviderChange: (provider: "dataforseo" | "runner") => void;
+  provider: RankTrackingConfig["provider"];
+  onProviderChange: (provider: RankTrackingConfig["provider"]) => void;
   trackLocalPack: boolean;
   onTrackLocalPackChange: (value: boolean) => void;
 }) {
@@ -18,14 +21,27 @@ export function RunnerProviderFields(props: {
           value={provider}
           onChange={(e) => {
             const value = e.target.value;
-            if (value === "dataforseo" || value === "runner") {
+            if (
+              value === "dataforseo" ||
+              value === "runner" ||
+              value === "gsc"
+            ) {
               props.onProviderChange(value);
             }
           }}
         >
           <option value="dataforseo">DataForSEO API (credits)</option>
+          <option value="gsc">Google Search Console (free)</option>
           <option value="runner">Self-hosted runner (free)</option>
         </select>
+        {provider === "gsc" && (
+          <div className="mt-1.5 text-xs text-base-content/50">
+            Your own site only: the average position over the latest 7 days
+            Google has, which end about 3 days ago. Needs national targeting and
+            Search Console connected to this project. Search depth does not
+            apply.
+          </div>
+        )}
         {provider === "runner" && (
           <>
             <label className="label cursor-pointer justify-start gap-2 mt-1">

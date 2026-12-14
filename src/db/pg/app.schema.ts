@@ -235,7 +235,7 @@ export const rankTrackingConfigs = pgTable(
     lastCheckedAt: timestampColumn("last_checked_at"),
     nextCheckAt: timestampColumn("next_check_at"),
     lastSkipReason: text("last_skip_reason"),
-    provider: text("provider", { enum: ["dataforseo", "runner"] })
+    provider: text("provider", { enum: ["dataforseo", "runner", "gsc"] })
       .notNull()
       .default("dataforseo"),
     trackLocalPack: boolean("track_local_pack").notNull().default(false),
@@ -337,7 +337,7 @@ export const rankSnapshots = pgTable(
     url: text("url"),
     serpFeatures: text("serp_features"), // JSON array of feature type strings
     localPackPosition: integer("local_pack_position"), // null = local pack 圏外 or 未計測
-    provider: text("provider", { enum: ["dataforseo", "runner"] })
+    provider: text("provider", { enum: ["dataforseo", "runner", "gsc"] })
       .notNull()
       .default("dataforseo"),
     checkedAt: timestampColumn("checked_at").notNull().default(isoNow),

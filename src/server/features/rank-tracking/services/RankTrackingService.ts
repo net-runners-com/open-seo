@@ -34,6 +34,7 @@ import {
 import { getLatestResults } from "./rankTrackingResults";
 import { toSqliteTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import { RankTrackingKeywordService } from "./RankTrackingKeywordService";
+import { GscRankService } from "./GscRankService";
 import { RunnerJobService } from "./RunnerJobService";
 
 // ---------------------------------------------------------------------------
@@ -230,18 +231,22 @@ async function triggerCheck(input: {
 }): Promise<RankCheckTriggerResult> {
   const config = await getValidatedConfig(input.configId, input.projectId);
 
-  // Runner-provider configs cost nothing: queue jobs for the self-hosted
-  // runner instead of a DataForSEO workflow, with no billing gate.
-  if (config.provider === "runner") {
-    const runnerResult = await RunnerJobService.startRunnerRun({
+  // The self-hosted runner and Search Console cost nothing, so they need
+  // neither the DataForSEO workflow nor the billing gate.
+  if (config.provider === "runner" || config.provider === "gsc") {
+    const startRun =
+      config.provider === "gsc"
+        ? GscRankService.startGscRun
+        : RunnerJobService.startRunnerRun;
+    const freeResult = await startRun({
       config,
       projectId: input.projectId,
       keywordIds: input.keywordIds,
     });
-    if ("runId" in runnerResult) {
-      return { ok: true, runId: runnerResult.runId };
+    if ("runId" in freeResult) {
+      return { ok: true, runId: freeResult.runId };
     }
-    if (runnerResult.error === "no_keywords") {
+    if (freeResult.error === "no_keywords") {
       throw new AppError(
         "INTERNAL_ERROR",
         "No keywords to track. Add keywords to this domain first.",

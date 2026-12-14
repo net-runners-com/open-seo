@@ -12,6 +12,7 @@ export function CheckConfirmModal({
   keywordCount,
   devices,
   serpDepth,
+  provider,
   isPending,
   onRunNow,
   onCancel,
@@ -19,6 +20,7 @@ export function CheckConfirmModal({
   keywordCount: number;
   devices: RankTrackingConfig["devices"];
   serpDepth: number;
+  provider: RankTrackingConfig["provider"];
   isPending: boolean;
   onRunNow: () => void;
   onCancel: () => void;
@@ -47,7 +49,7 @@ export function CheckConfirmModal({
         </h3>
         <p className="text-sm text-base-content/60 mt-1">
           {keywordCount} keywords &times; {dc} device
-          {dc !== 1 ? "s" : ""} = {totalChecks} SERP checks
+          {dc !== 1 ? "s" : ""} = {totalChecks} checks
         </p>
       </div>
 
@@ -62,12 +64,17 @@ export function CheckConfirmModal({
         <div className="flex-1">
           <p className="font-medium">Run Now</p>
           <p className="text-xs text-base-content/60">
-            Results in ~
-            {liveTime < 60 ? `${liveTime}s` : `${Math.ceil(liveTime / 60)} min`}
+            {provider === "dataforseo"
+              ? `Results in ~${liveTime < 60 ? `${liveTime}s` : `${Math.ceil(liveTime / 60)} min`}`
+              : provider === "gsc"
+                ? "Positions from Search Console"
+                : "Queued for your runner"}
           </p>
         </div>
         <div className="text-right">
-          <p className="font-mono font-semibold">~${costUsd.toFixed(2)}</p>
+          <p className="font-mono font-semibold">
+            {provider === "dataforseo" ? `~$${costUsd.toFixed(2)}` : "Free"}
+          </p>
           {isPending && <Loader2 className="size-3 animate-spin ml-auto" />}
         </div>
       </button>

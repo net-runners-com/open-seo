@@ -62,7 +62,9 @@ export const getConfigsSchema = z.object({
   projectId: z.string().uuid(),
 });
 
-const rankTrackingProviderSchema = z.enum(["dataforseo", "runner"]);
+const rankTrackingProviderSchema = z.enum(
+  rankTrackingConfigs.provider.enumValues,
+);
 
 export const createConfigSchema = z.object({
   projectId: z.string().uuid(),

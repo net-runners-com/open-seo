@@ -1,4 +1,5 @@
 import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
+import { GscRankService } from "@/server/features/rank-tracking/services/GscRankService";
 import { RunnerJobService } from "@/server/features/rank-tracking/services/RunnerJobService";
 import { beginRankCheckRun } from "@/server/features/rank-tracking/services/rankCheckRunGuards";
 import { customerHasPaidPlan } from "@/server/billing/subscription";
@@ -34,8 +35,8 @@ const TICK_DEADLINE_MS = 3 * 60_000;
 // configs leave no durable trace on their row, so the summary names them.
 const ALREADY_RUNNING_IDS_CAP = 20;
 
-// Claim a runner-provider config's schedule slot and queue its jobs.
-async function startRunnerConfig(
+// Claim the schedule slot of a config that costs nothing and start its run.
+async function startFreeConfig(
   config: Awaited<
     ReturnType<typeof RankTrackingRepository.getDueConfigsWithOrganization>
   >[number],
@@ -50,7 +51,11 @@ async function startRunnerConfig(
     lastSkipReason: null,
   });
   if (!claimedSlot) return "concurrent_change";
-  const result = await RunnerJobService.startRunnerRun({
+  const startRun =
+    config.provider === "gsc"
+      ? GscRankService.startGscRun
+      : RunnerJobService.startRunnerRun;
+  const result = await startRun({
     config,
     projectId: config.projectId,
   });
@@ -135,10 +140,10 @@ export async function runScheduledRankChecks(env: Env) {
         continue;
       }
 
-      // Runner-provider configs cost nothing: no billing gate, no budget
-      // consumption, no workflow — just queue jobs and advance the schedule.
-      if (config.provider === "runner") {
-        const outcome = await startRunnerConfig(
+      // Runner and Search Console configs cost nothing: no billing gate, no
+      // budget consumption, no workflow.
+      if (config.provider === "runner" || config.provider === "gsc") {
+        const outcome = await startFreeConfig(
           config,
           observedNextCheckAt,
           nextCheckAt,
