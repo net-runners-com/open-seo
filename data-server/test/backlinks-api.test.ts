@@ -162,13 +162,13 @@ test("says so when it cannot answer, instead of returning nothing", async () => 
     [
       "/v3/backlinks/domain_pages_summary/live",
       { target: "site11.com" },
-      /not supported/,
+      /top pages/i,
     ],
     ["/v3/serp/google/organic/live/advanced", {}, /not supported/],
   ];
   for (const [path, task, message] of failures) {
     const result = await post(path, task);
-    assert.notEqual(result.status_code, 20000, path);
+    assert.equal(result.status_code, 59000, path);
     assert.match(result.status_message, message);
     assert.equal(result.cost, 0);
   }

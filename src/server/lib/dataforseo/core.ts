@@ -1,5 +1,8 @@
 import { AppError } from "@/server/lib/errors";
-import { getRequiredEnvValue } from "@/server/lib/runtime-env";
+import {
+  getOptionalEnvValue,
+  getRequiredEnvValue,
+} from "@/server/lib/runtime-env";
 import type { ErrorCode } from "@/shared/error-codes";
 // Type-only: erased at compile, so no runtime cycle with envelope.ts (which
 // imports DataforseoErrorClassifier from here the same way).
@@ -9,6 +12,7 @@ import type {
 } from "@/server/lib/dataforseo/envelope";
 
 const API_BASE = "https://api.dataforseo.com";
+const SANDBOX_API_BASE = "https://sandbox.dataforseo.com";
 const MAX_DATAFORSEO_ERROR_PAYLOAD_LENGTH = 1600;
 // Safety ceiling on any live call (Lighthouse is the slowest, ~tens of seconds).
 const DATAFORSEO_REQUEST_TIMEOUT_MS = 60_000;
@@ -161,9 +165,20 @@ type DataforseoRequestOptions = {
    */
   maxServerErrorRetries?: number;
   /** The sandbox host validates requests like production at zero cost. */
-  baseUrl?: string;
+  sandbox?: boolean;
   signal?: AbortSignal;
 };
+
+/**
+ * DATAFORSEO_BASE_URL points every call at a DataForSEO-compatible server (see
+ * data-server/). Sandbox calls follow it, so the local key never leaves it.
+ */
+async function resolveApiBase(sandbox = false): Promise<string> {
+  const override = await getOptionalEnvValue("DATAFORSEO_BASE_URL");
+  if (!override) return sandbox ? SANDBOX_API_BASE : API_BASE;
+  const base = override.replace(/\/+$/, "");
+  return sandbox ? `${base}/sandbox` : base;
+}
 
 async function requestDataforseo<TTask extends DataforseoTaskLike>(
   method: "GET" | "POST",
@@ -175,7 +190,8 @@ async function requestDataforseo<TTask extends DataforseoTaskLike>(
     options.classify,
     options.maxServerErrorRetries,
   );
-  const response = await doFetch(`${options.baseUrl ?? API_BASE}${path}`, {
+  const base = await resolveApiBase(options.sandbox);
+  const response = await doFetch(`${base}${path}`, {
     method,
     headers: {
       Accept: "application/json",
@@ -214,7 +230,7 @@ export function dataforseoPost<
  * gates its multi-MB body reads behind a parse lock in the audit worker, and
  * passes its own `signal` so the timeout can be cleared once headers arrive.
  */
-export function dataforseoPostResponse(
+export async function dataforseoPostResponse(
   path: string,
   tasks: unknown[],
   options: DataforseoRequestOptions & { signal?: AbortSignal } = {},
@@ -223,7 +239,7 @@ export function dataforseoPostResponse(
     options.classify,
     options.maxServerErrorRetries,
   );
-  return doFetch(`${API_BASE}${path}`, {
+  return doFetch(`${await resolveApiBase()}${path}`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(tasks),

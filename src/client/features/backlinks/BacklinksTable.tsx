@@ -36,7 +36,8 @@ function buildDisplayRows(
       kind: "link",
       row,
       depth: 0,
-      expandable: Boolean(domain),
+      // Local data knows the domain but not its pages: nothing to expand.
+      expandable: Boolean(domain && row.urlFrom),
       expanded,
     });
     if (!expanded || !domain) continue;

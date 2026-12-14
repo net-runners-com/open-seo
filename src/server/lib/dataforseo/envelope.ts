@@ -174,6 +174,13 @@ const UPSTREAM_FAILURE_STATUS_CODES = new Set([
   50402, // Target page took too long to respond.
 ]);
 
+/**
+ * Sent only by our own data-server: the request is fine, but the local data
+ * cannot answer it. The message says why and is written for the user. In the
+ * 5xxxx range so callers that fail open on provider trouble still do.
+ */
+const LOCAL_DATA_UNAVAILABLE_STATUS_CODE = 59000;
+
 function isUpstreamServerErrorTask(task: DataforseoTaskLike): boolean {
   return (
     task.status_code !== undefined &&
@@ -242,6 +249,8 @@ export function assertOk<T extends DataforseoTaskLike>(
     if (treatNoResultsAsEmpty && isNoResultsTask(task)) return task;
 
     const message = task.status_message || "DataForSEO task failed";
+    if (task.status_code === LOCAL_DATA_UNAVAILABLE_STATUS_CODE)
+      throw new AppError("LOCAL_DATA_UNAVAILABLE", message);
     const path = classifyPath ?? (task.path ? `/${task.path.join("/")}` : "");
     const classified = classify?.(task.status_code, message, path);
     if (classified) throw classified;

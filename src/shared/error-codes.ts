@@ -17,6 +17,7 @@ const ERROR_CODES = [
   "DATAFORSEO_AUTH_FAILED",
   "RATE_LIMITED",
   "UPSTREAM_UNAVAILABLE",
+  "LOCAL_DATA_UNAVAILABLE",
   "CONFLICT",
   "INTERNAL_ERROR",
 ] as const;
@@ -42,6 +43,8 @@ const NON_REPORTABLE_ERROR_CODES = new Set<ErrorCode>([
   // log what they capture, so every throw site warns on its own line to keep
   // the failure rate visible in Workers Observability.
   "UPSTREAM_UNAVAILABLE",
+  // The self-hosted data server saying what it has not collected.
+  "LOCAL_DATA_UNAVAILABLE",
 ]);
 
 export function isErrorCode(value: string): value is ErrorCode {

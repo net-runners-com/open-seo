@@ -117,6 +117,12 @@ export const BACKLINK_ENDPOINTS: Record<
     findDomain(graph, target);
     return { target, items: [] };
   },
+
+  "/v3/backlinks/domain_pages_summary/live": () => {
+    throw new RequestError(
+      "Top pages are not available from local data yet. They need the linking pages to be crawled.",
+    );
+  },
 };
 
 /** The graph only knows registered domains; never answer for something else. */

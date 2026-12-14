@@ -6,6 +6,8 @@ import { RequestError } from "./backlinks/filters.ts";
 import type { DomainGraph } from "./graph/domain-graph.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+/** Not a DataForSEO code: OpenSEO shows the message to the user as is. */
+const CANNOT_ANSWER = 59000;
 
 type Reply = { status: number; body: unknown };
 
@@ -66,13 +68,17 @@ function runTask(path: string, body: string, graph: DomainGraph) {
 
   const handler = BACKLINK_ENDPOINTS[path];
   if (!handler) {
-    return task(50100, `${path} is not supported by the local data server`);
+    return task(
+      CANNOT_ANSWER,
+      `${path} is not supported by the local data server yet`,
+    );
   }
   try {
     const [input] = z.array(z.unknown()).length(1).parse(JSON.parse(body));
     return task(20000, "Ok.", [handler(graph, input)]);
   } catch (error) {
-    if (error instanceof RequestError) return task(40501, error.message);
+    if (error instanceof RequestError)
+      return task(CANNOT_ANSWER, error.message);
     if (error instanceof z.ZodError || error instanceof SyntaxError) {
       return task(40501, `Invalid request: ${error.message}`);
     }

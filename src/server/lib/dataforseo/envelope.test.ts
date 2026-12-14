@@ -34,6 +34,21 @@ describe("assertOk", () => {
     result: [],
   };
 
+  it("keeps the local data server's explanation of what it cannot answer", () => {
+    const task = {
+      ...okTask,
+      status_code: 59000,
+      status_message: "Look up example.com instead of blog.example.com.",
+      cost: 0,
+    };
+    expect(() => assertOk({ status_code: 20000, tasks: [task] })).toThrow(
+      expect.objectContaining({
+        code: "LOCAL_DATA_UNAVAILABLE",
+        message: "Look up example.com instead of blog.example.com.",
+      }),
+    );
+  });
+
   it("returns the first task on success", () => {
     expect(assertOk({ status_code: 20000, tasks: [okTask] })).toBe(okTask);
   });

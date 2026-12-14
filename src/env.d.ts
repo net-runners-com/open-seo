@@ -56,6 +56,8 @@ declare namespace Cloudflare {
 
     // DataForSEO API Basic auth value (base64 of login:password)
     DATAFORSEO_API_KEY: string;
+    // Optional DataForSEO-compatible server to call instead (see data-server/)
+    DATAFORSEO_BASE_URL?: string;
 
     // OpenRouter API key for the SAM in-app chat agent.
     OPENROUTER_API_KEY?: string;

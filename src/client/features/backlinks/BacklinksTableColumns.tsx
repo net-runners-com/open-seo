@@ -173,7 +173,10 @@ function buildBaseColumns(
       minSize: 100,
       cell: linkCell((row) => (
         <div className="space-y-0.5 break-words">
-          <span className="text-sm">{row.anchor || "No anchor text"}</span>
+          <span className="text-sm">
+            {/* Without a source page the link itself was never seen. */}
+            {row.anchor || (row.urlFrom ? "No anchor text" : "-")}
+          </span>
           {row.itemType ? (
             <div className="text-xs text-base-content/55">{row.itemType}</div>
           ) : null}

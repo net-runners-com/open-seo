@@ -1,10 +1,19 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { getOptionalEnvValue } = vi.hoisted(() => ({
+  getOptionalEnvValue: vi.fn<(name: string) => Promise<string | undefined>>(),
+}));
 vi.mock("@/server/lib/runtime-env", () => ({
+  getOptionalEnvValue,
   getRequiredEnvValue: vi.fn(async () => "encoded-credentials"),
 }));
 
 import { dataforseoPost } from "@/server/lib/dataforseo/core";
+import { probeSerpLocation } from "@/server/lib/dataforseo/serp-location-validate";
+
+beforeEach(() => {
+  getOptionalEnvValue.mockResolvedValue(undefined);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,6 +37,27 @@ describe("DataForSEO transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe(
       "Basic encoded-credentials",
     );
+  });
+
+  // The key only works against the server it was made for, so the sandbox probe
+  // has to follow the override too.
+  it("sends every call, sandbox included, to DATAFORSEO_BASE_URL when set", async () => {
+    getOptionalEnvValue.mockResolvedValue("http://127.0.0.1:8795/");
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        status_code: 20000,
+        tasks: [{ status_code: 20000, status_message: "Ok." }],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await dataforseoPost("/v3/backlinks/summary/live", []);
+    await probeSerpLocation("Tokyo,Japan", "ja");
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://127.0.0.1:8795/v3/backlinks/summary/live",
+      "http://127.0.0.1:8795/sandbox/v3/serp/google/organic/live/advanced",
+    ]);
   });
 
   // The request-deadline abort arrives as a bare DOMException. Left unclassified

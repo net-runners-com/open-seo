@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("@/server/lib/runtime-env", () => ({
+  getOptionalEnvValue: () => Promise.resolve(undefined),
   getRequiredEnvValue: () => Promise.resolve("basic-key"),
   isHostedServerAuthMode: () => Promise.resolve(false),
 }));

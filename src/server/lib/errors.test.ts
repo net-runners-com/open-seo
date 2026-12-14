@@ -32,6 +32,16 @@ describe("toClientError", () => {
     );
   });
 
+  it("tells the user what local data cannot answer", () => {
+    const error = toClientError(
+      new AppError("LOCAL_DATA_UNAVAILABLE", "Look up the whole domain."),
+    );
+
+    expect(error.message).toBe(
+      "LOCAL_DATA_UNAVAILABLE: Look up the whole domain.",
+    );
+  });
+
   it("keeps a detail-less setup error as its bare code", () => {
     const error = toClientError(new AppError("AUTH_CONFIG_MISSING"));
 
