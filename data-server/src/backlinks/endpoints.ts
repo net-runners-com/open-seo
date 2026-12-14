@@ -82,7 +82,7 @@ export const BACKLINK_ENDPOINTS: Record<
     const { domain, node } = findDomain(graph, targetSchema.parse(task));
     return {
       target: domain,
-      referring_domains: node === null ? null : graph.referrers(node).length,
+      referring_domains: node === null ? null : graph.referrerCount(node),
       rank: node === null ? null : graph.rank(node),
       // Confirmed links are only those we happened to find; not a total.
       backlinks: null,
@@ -147,10 +147,9 @@ export const BACKLINK_ENDPOINTS: Record<
     for (const link of store.links(domain)) {
       if (link.lostAt) continue;
       const page = link.urlTo.replace(/#.*$/, "");
-      sitesByPage.set(page, [
-        ...(sitesByPage.get(page) ?? []),
-        link.domainFrom,
-      ]);
+      const sites = sitesByPage.get(page);
+      if (sites) sites.push(link.domainFrom);
+      else sitesByPage.set(page, [link.domainFrom]);
     }
     if (sitesByPage.size === 0) {
       throw new RequestError(
@@ -275,8 +274,9 @@ function listBacklinks(
   // a link is like, it would count unchecked domains as not matching.
   const isPartial =
     (!grouped && total > 0) ||
-    filter.fields.has("dofollow") ||
-    filter.fields.has("first_seen");
+    ["url_from", "dofollow", "first_seen"].some((name) =>
+      filter.fields.has(name),
+    );
   return {
     target: domain,
     total_count: node === null || isPartial ? null : total,

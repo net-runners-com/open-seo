@@ -93,8 +93,8 @@ export function BacklinksResultsCard({
     domains: tabRows.referringDomains,
     pages: tabRows.topPages,
   }[activeTab];
-  // No total and no rows: the data source has never seen this domain.
-  const targetUnknown =
+  // No total and no rows means unknown, which the tables would show as none.
+  const nothingKnown =
     pagination.totalCount === null && activeRows.length === 0;
   const exportTable = useMemo(
     () =>
@@ -228,10 +228,16 @@ export function BacklinksResultsCard({
         {isTabLoading && !tabErrorMessage ? (
           <TabLoadingState label={TAB_LOADING_LABELS[activeTab]} />
         ) : null}
-        {!isTabLoading && !tabErrorMessage && targetUnknown ? (
-          <EmptyTableState label="This domain is not in the data, so who links to it is unknown." />
+        {!isTabLoading && !tabErrorMessage && nothingKnown ? (
+          <EmptyTableState
+            label={
+              activeFilterCount > 0 || pagination.page > 1
+                ? "Nothing collected so far matches."
+                : "This domain is not in the data, so who links to it is unknown."
+            }
+          />
         ) : null}
-        {!isTabLoading && !tabErrorMessage && !targetUnknown ? (
+        {!isTabLoading && !tabErrorMessage && !nothingKnown ? (
           <>
             {activeTab === "backlinks" ? (
               <BacklinksTable

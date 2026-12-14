@@ -13,8 +13,9 @@ const LINK = '<a href="https://example.com/">Example</a>';
 function fakeWeb(pages: Record<string, string | FetchResult>) {
   const asked: string[] = [];
   const fetcher: Fetcher = {
-    async get(url) {
+    async get(url, budget) {
       asked.push(url);
+      if (budget) budget.left--;
       const page = pages[url] ?? { status: 404, url, body: "" };
       return typeof page === "string" ? { status: 200, url, body: page } : page;
     },
@@ -68,6 +69,40 @@ test("gives up after 30 requests, and at once when refused", async () => {
   });
   assert.equal((await crawl(blocked.fetcher)).status, "blocked");
   assert.equal(blocked.asked.at(-1), url);
+
+  const search =
+    "https://a.jp/wp-json/wp/v2/posts?search=example.com&per_page=20&_fields=link,content";
+  const noSearch = fakeWeb({
+    "https://a.jp/": `/wp-content/ ${links.join("")}`,
+    [search]: { status: 403, url: search, body: "" },
+  });
+  assert.equal((await crawl(noSearch.fetcher)).status, "blocked");
+  assert.equal(noSearch.asked.at(-1), search);
+});
+
+test("does not crawl the site a domain has moved to", async () => {
+  const moved = { status: 200, url: "https://new.jp/", body: LINK };
+  const { asked, fetcher } = fakeWeb({
+    "https://a.jp/": moved,
+    "https://www.a.jp/": moved,
+    "http://a.jp/": moved,
+  });
+  const result = await crawl(fetcher);
+  assert.equal(result.status, "unreachable");
+  assert.deepEqual(result.pages, []);
+  assert.equal(asked.length, 3);
+});
+
+test("a hostile sitemap is read in linear time", async () => {
+  const { fetcher } = fakeWeb({
+    "https://a.jp/": "home",
+    "https://a.jp/sitemap.xml": `<loc><![CDATA[ https://a.jp/example ]]></loc><loc>${" ".repeat(200_000)}`,
+    "https://a.jp/example": LINK,
+  });
+  const startedAt = performance.now();
+  const result = await crawl(fetcher);
+  assert.ok(performance.now() - startedAt < 1000);
+  assert.equal(result.pages.at(-1)?.links.length, 1);
 });
 
 test("rechecking marks a link lost, found again, or leaves it when unsure", async () => {
@@ -91,6 +126,13 @@ test("rechecking marks a link lost, found again, or leaves it when unsure", asyn
   const url = "https://a.jp/";
   assert.equal(await recheck({ error: "unreachable" }), null);
   assert.equal(await recheck({ status: 503, url, body: "" }), null);
+  // Sent to another site's sign-in page: this one was never opened.
+  const signIn = { status: 200, url: "https://login.jp/", body: "sign in" };
+  assert.equal(await recheck(signIn), null);
+  // The same link with a counter in its text.
+  assert.equal(await recheck(LINK.replace("Example", "Example (2)")), null);
+  assert.equal(store.links("example.com").length, 1);
+  assert.equal(only()?.anchor, "Example (2)");
   assert.notEqual(await recheck({ status: 404, url, body: "" }), null);
   assert.equal(only()?.firstSeen, firstSeen);
   assert.equal(store.links("example.com").length, 1);

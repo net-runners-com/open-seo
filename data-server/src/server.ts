@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import * as http from "node:http";
+import type * as http from "node:http";
 import { z } from "zod";
 import { BACKLINK_ENDPOINTS, type Sources } from "./backlinks/endpoints.ts";
 import { RequestError } from "./backlinks/filters.ts";
@@ -11,11 +11,13 @@ const CANNOT_ANSWER = 59000;
 
 type Reply = { status: number; body: unknown };
 
-export function createServer(options: Sources & { token: string }) {
+export function createHandler(
+  options: Sources & { token: string },
+): http.RequestListener {
   const credentials = Buffer.from(`local:${options.token}`).toString("base64");
   const expected = Buffer.from(`Basic ${credentials}`);
 
-  return http.createServer((request, response) => {
+  return (request, response) => {
     const send = ({ status, body }: Reply) => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
@@ -29,7 +31,7 @@ export function createServer(options: Sources & { token: string }) {
       console.error(request.method, request.url, error);
       send({ status: 500, body: envelopeError(50000, "Internal error") });
     });
-  });
+  };
 }
 
 async function handle(

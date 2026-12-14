@@ -10,6 +10,10 @@ export type FoundLink = {
 };
 
 const NOT_FOLLOWED = new Set(["nofollow", "ugc", "sponsored"]);
+/** Nobody reads more than this; a page can hold 100,000 links to one site. */
+const MAX_LINKS = 500;
+const MAX_ANCHOR = 500;
+const MAX_URL = 2000;
 /** Their text is not shown, yet CSS-in-JS puts them inside links. */
 const CODE = new Set(["style", "script"]);
 const NOT_A_PAGE =
@@ -40,9 +44,9 @@ export function extractPage(
   const close = () => {
     if (!open) return;
     const text = open.text.replace(/\s+/g, " ").trim();
-    open.link.anchor = text || (open.alt ?? "").trim();
+    open.link.anchor = (text || (open.alt ?? "").trim()).slice(0, MAX_ANCHOR);
     if (!text && open.alt !== null) open.link.itemType = "image";
-    links.push(open.link);
+    if (links.length < MAX_LINKS) links.push(open.link);
     open = null;
   };
 
@@ -59,7 +63,7 @@ export function extractPage(
       if (name !== "a") return;
       close();
       const url = toUrl(attributes.href ?? "", base);
-      if (!url) return;
+      if (!url || url.href.length > MAX_URL) return;
       if (isOnDomain(url.hostname, target)) {
         const rel = (attributes.rel ?? "")
           .toLowerCase()

@@ -11,6 +11,7 @@ import type { Fetcher, Page } from "./fetcher.ts";
 const MAX_REQUESTS = 30;
 const MAX_MILLISECONDS = 5 * 60 * 1000;
 const MAX_CANDIDATES = 20_000;
+const MAX_LOCATION = 3000;
 /** Words that tend to be in the URL of pages listing or discussing others. */
 const LIKELY_PAGE =
   /link|partner|alliance|media|news|press|blog|column|article|case|voice|company|resource|tool/i;
@@ -41,20 +42,22 @@ export async function crawlSite(
   { target, domain }: { target: string; domain: string },
 ): Promise<SiteResult> {
   const startedAt = Date.now();
+  const budget = { left: MAX_REQUESTS };
   const result: SiteResult = { status: "done", requests: 0, pages: [] };
   const opened = new Set<string>();
   const brand = parse(target).domainWithoutSuffix ?? target;
   const candidates = new Set<string>();
 
   const exhausted = () =>
-    result.requests >= MAX_REQUESTS ||
-    Date.now() - startedAt > MAX_MILLISECONDS;
+    budget.left <= 0 || Date.now() - startedAt > MAX_MILLISECONDS;
+  const isOurs = (url: string) =>
+    URL.canParse(url) && isOnDomain(new URL(url).hostname, domain);
   const found = () => result.pages.some((page) => page.links.length > 0);
 
   const request = async (url: string) => {
-    result.requests++;
-    const reply = await fetcher.get(url);
-    if (reply.status === 429) throw new BlockedError();
+    const reply = await fetcher.get(url, budget);
+    result.requests = MAX_REQUESTS - budget.left;
+    if (reply.status === 403 || reply.status === 429) throw new BlockedError();
     return reply;
   };
 
@@ -62,11 +65,10 @@ export async function crawlSite(
     if (opened.has(url) || exhausted()) return null;
     opened.add(url);
     const reply = await request(url);
-    if (reply.status === 403) throw new BlockedError();
     if (reply.status !== 200) return reply;
     opened.add(reply.url);
     // A redirect may have left the site; that page is not this domain's link.
-    if (!isOnDomain(new URL(reply.url).hostname, domain)) return reply;
+    if (!isOurs(reply.url)) return reply;
     const { links, internal } = extractPage(reply.body, reply.url, target);
     result.pages.push({ url: reply.url, links });
     for (const next of internal) {
@@ -79,7 +81,8 @@ export async function crawlSite(
     let status: SiteStatus = "unreachable";
     for (const prefix of ["https://", "https://www.", "http://"]) {
       const reply = await open(`${prefix}${domain}/`);
-      if (reply?.status === 200) return reply;
+      // Moved elsewhere: the new owner is not a site we were asked to visit.
+      if (reply?.status === 200 && isOurs(reply.url)) return reply;
       if (reply && "error" in reply && reply.error === "disallowed") {
         status = "disallowed";
       }
@@ -96,7 +99,8 @@ export async function crawlSite(
       const reply = await request(url.href);
       if (reply.status !== 200) continue;
       for (const post of parsePosts(reply.body)) {
-        if (post.content.rendered.includes(target)) await open(post.link);
+        const mentions = post.content.rendered.includes(target);
+        if (mentions && isOurs(post.link)) await open(post.link);
       }
     }
   };
@@ -108,9 +112,13 @@ export async function crawlSite(
       const reply = await request(queue.shift() ?? "");
       if (reply.status !== 200) continue;
       const isIndex = reply.body.includes("<sitemapindex");
-      for (const [, location = ""] of reply.body.matchAll(
-        /<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/g,
-      )) {
+      // No regex over the whole text: a hostile one could take hours.
+      for (const part of reply.body.split("<loc>").slice(1)) {
+        const [location = ""] = part
+          .slice(0, MAX_LOCATION)
+          .replace("<![CDATA[", "")
+          .trimStart()
+          .split(/[<\]\s]/, 1);
         const url = toUrl(location.replaceAll("&amp;", "&"), reply.url);
         if (!url || !isOnDomain(url.hostname, domain)) continue;
         if (isIndex) queue.push(url.href);

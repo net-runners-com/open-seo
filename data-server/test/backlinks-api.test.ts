@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { buildIndex } from "../src/graph/build-index.ts";
@@ -6,7 +7,7 @@ import { openDomainGraph } from "../src/graph/domain-graph.ts";
 import { createCrawler } from "../src/crawl/crawler.ts";
 import type { Fetcher } from "../src/crawl/fetcher.ts";
 import { openStore } from "../src/crawl/store.ts";
-import { createServer } from "../src/server.ts";
+import { createHandler } from "../src/server.ts";
 import { DOMAINS, writeRelease } from "./graph-fixture.ts";
 
 const TOKEN = "test-token-0123456789";
@@ -30,7 +31,7 @@ before(async () => {
   const dir = writeRelease(DOMAINS);
   await buildIndex(dir);
   const graph = openDomainGraph(dir);
-  server = createServer({ graph, store, crawler, token: TOKEN });
+  server = createServer(createHandler({ graph, store, crawler, token: TOKEN }));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -168,7 +169,9 @@ test("backlink rows are domain-level until pages are crawled", async () => {
     ],
   };
   const grouped = await post(ROWS, { ...request, mode: "one_per_domain" });
-  assert.equal(grouped.result[0].total_count, 5);
+  // The rest of each URL is unknown, so five is not the total.
+  assert.equal(grouped.result[0].total_count, null);
+  assert.equal(grouped.result[0].items.length, 5);
   const [first] = grouped.result[0].items;
   assert.equal(first.domain_from, "site14.com");
   assert.equal(first.domain_from_rank, 100);

@@ -19,6 +19,8 @@ export type DomainGraph = {
   lookup(domain: string): number | null;
   /** Ids of the domains linking to `node`, ascending. */
   referrers(node: number): Uint32Array;
+  /** Their number, without reading a list that can hold millions. */
+  referrerCount(node: number): number;
   /** 0-100, log scale of how many domains link to it. Our estimate. */
   rank(node: number): number;
   /** `nodes` must be ascending. */
@@ -76,6 +78,11 @@ export function openDomainGraph(dir: string): DomainGraph {
       return at === -1 ? null : low * meta.namesPerBlock + at;
     },
     referrers: (node) => readSuccessors(reader, props, offsetOf, node),
+    referrerCount(node) {
+      // Every record starts with the length of its list.
+      reader.seek(offsetOf(node));
+      return reader.gamma();
+    },
     rank: (node) => ranks[node] ?? 0,
     names(nodes) {
       const result: string[] = [];

@@ -21,9 +21,11 @@ export function parseRobots(text: string): Robots {
   let readingAgents = false;
 
   for (const raw of text.split(/\r\n?|\n/)) {
-    const [, key = "", value = ""] =
-      /^\s*([\w-]+)\s*:\s*(.*?)\s*$/.exec(raw.replace(/#.*/, "")) ?? [];
-    const field = key.toLowerCase();
+    const [line = ""] = raw.split("#", 1);
+    const colon = line.indexOf(":");
+    if (colon === -1) continue;
+    const field = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
     if (field === "sitemap" && value) sitemaps.push(value);
     if (field === "user-agent") {
       if (!readingAgents)
@@ -40,10 +42,11 @@ export function parseRobots(text: string): Robots {
     if (field === "crawl-delay") {
       group.delaySeconds = Math.max(0, Number(value) || 0);
     } else {
+      const pattern = normalizePath(value);
       group.rules.push({
         allow: field === "allow",
-        matches: toMatcher(value),
-        length: value.length,
+        matches: toMatcher(pattern),
+        length: pattern.length,
       });
     }
   }
@@ -61,7 +64,7 @@ export function parseRobots(text: string): Robots {
     crawlDelayMs:
       1000 * Math.max(0, ...active.map((group) => group.delaySeconds)),
     allows(url) {
-      const path = url.pathname + url.search;
+      const path = normalizePath(url.pathname + url.search);
       let best: Rule | null = null;
       for (const rule of rules) {
         if (!rule.matches(path)) continue;
@@ -75,6 +78,12 @@ export function parseRobots(text: string): Robots {
     },
   };
 }
+
+/** Rules may hold raw characters or either case of percent-encoding. */
+const normalizePath = (path: string) =>
+  path
+    .replace(/[^\x00-\x7f]+/g, encodeURIComponent)
+    .replace(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase());
 
 /** `*` matches anything and a final `$` anchors. No regex: patterns are theirs. */
 function toMatcher(value: string): (path: string) => boolean {

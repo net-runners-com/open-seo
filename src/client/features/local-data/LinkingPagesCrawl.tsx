@@ -63,7 +63,7 @@ export function LinkingPagesCrawl({
             ? "Visits the next 100 referring sites. "
             : ""}
         {checked > 0
-          ? `Links found on ${sitesWithLinks.toLocaleString()} of ${checked.toLocaleString()} sites visited.`
+          ? `Links found on ${sitesWithLinks.toLocaleString()} of ${checked.toLocaleString()} sites tried.`
           : ""}
       </span>
       {start.error ? (

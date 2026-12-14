@@ -14,6 +14,7 @@ export type StoredLink = FoundLink & {
 export type Store = ReturnType<typeof openStore>;
 
 type LinkRow = {
+  id: number;
   domain_from: string;
   url_from: string;
   url_to: string;
@@ -25,6 +26,9 @@ type LinkRow = {
   last_checked: string;
   lost_at: string | null;
 };
+
+const linkKey = (link: { urlTo: string; anchor: string }) =>
+  `${link.urlTo} ${link.anchor}`;
 
 export function openStore(path: string) {
   const db = new DatabaseSync(path);
@@ -71,18 +75,20 @@ export function openStore(path: string) {
   const finish = db.prepare(`
     UPDATE crawl_sites SET status = ?, requests = ?, crawled_at = ?
     WHERE target = ? AND domain = ?`);
-  const markPage = db.prepare(`
+  const pageLinks = db.prepare(`
+    SELECT id, url_to, anchor FROM links WHERE target = ? AND url_from = ?`);
+  const markLost = db.prepare(`
     UPDATE links SET last_checked = :now, lost_at = coalesce(lost_at, :now)
-    WHERE target = :target AND url_from = :urlFrom`);
-  const upsertLink = db.prepare(`
+    WHERE id = :id`);
+  const insertLink = db.prepare(`
     INSERT INTO links (target, domain_from, url_from, url_to, anchor,
       item_type, rel, dofollow, first_seen, last_checked)
     VALUES (:target, :domainFrom, :urlFrom, :urlTo, :anchor,
-      :itemType, :rel, :dofollow, :now, :now)
-    ON CONFLICT (target, url_from, url_to, anchor) DO UPDATE SET
-      item_type = excluded.item_type, rel = excluded.rel,
-      dofollow = excluded.dofollow, last_checked = excluded.last_checked,
-      lost_at = NULL`);
+      :itemType, :rel, :dofollow, :now, :now)`);
+  const updateLink = db.prepare(`
+    UPDATE links SET anchor = :anchor, item_type = :itemType, rel = :rel,
+      dofollow = :dofollow, last_checked = :now, lost_at = NULL
+    WHERE id = :id`);
   const selectLinks = db.prepare(
     "SELECT * FROM links WHERE target = ? ORDER BY id",
   );
@@ -133,15 +139,39 @@ export function openStore(path: string) {
       links: FoundLink[],
     ) {
       const now = new Date().toISOString();
+      const found = new Map(links.map((link) => [linkKey(link), link]));
       transaction(() => {
-        markPage.run({ now, target, urlFrom });
-        for (const { urlTo, anchor, itemType, rel, dofollow } of links) {
-          upsertLink.run({
-            ...{ target, domainFrom, urlFrom, urlTo, anchor, itemType, now },
-            rel: rel.join(" "),
-            dofollow: Number(dofollow),
-          });
+        const known = pageLinks.all(target, urlFrom) as unknown as Pick<
+          LinkRow,
+          "id" | "url_to" | "anchor"
+        >[];
+        const byKey = new Map(
+          known.map((row) => [
+            linkKey({ urlTo: row.url_to, anchor: row.anchor }),
+            row,
+          ]),
+        );
+        const unseen = new Set(
+          [...byKey].filter(([key]) => !found.has(key)).map(([, row]) => row),
+        );
+        for (const [key, link] of found) {
+          // A link whose text changed is still the same link.
+          const row =
+            byKey.get(key) ??
+            unseen.values().find((other) => other.url_to === link.urlTo);
+          if (row) unseen.delete(row);
+          const { urlTo, anchor, itemType } = link;
+          const state = {
+            ...{ anchor, itemType, now },
+            rel: link.rel.join(" "),
+            dofollow: Number(link.dofollow),
+          };
+          if (row) updateLink.run({ ...state, id: row.id });
+          else {
+            insertLink.run({ ...state, target, domainFrom, urlFrom, urlTo });
+          }
         }
+        for (const { id } of unseen) markLost.run({ id, now });
       });
     },
     links(target: string): StoredLink[] {

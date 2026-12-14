@@ -29,6 +29,14 @@ Disallow: /*.pdf$
   assert.equal(everyone.allows(new URL("https://a.jp/wp-admin/x")), false);
   assert.equal(everyone.allows(new URL("https://a.jp/")), true);
   assert.equal(parseRobots("").allows(new URL("https://a.jp/")), true);
+
+  // Authors write paths unencoded; URLs arrive encoded, in either case.
+  const japanese = parseRobots("User-agent: *\nDisallow: /タグ/\n");
+  assert.equal(japanese.allows(new URL("https://a.jp/タグ/x")), false);
+  assert.equal(
+    japanese.allows(new URL("https://a.jp/%e3%82%bf%e3%82%b0/x")),
+    false,
+  );
 });
 
 test("finds links to the target and its subdomains, with their attributes", () => {
@@ -69,4 +77,14 @@ test("a page-wide nofollow applies to every link", () => {
     "example.com",
   );
   assert.equal(page.links[0]?.dofollow, false);
+});
+
+test("hostile pages cost little time or space", () => {
+  const startedAt = performance.now();
+  parseRobots(`User-agent: *\nDisallow: /x${" ".repeat(200_000)}y`);
+  const links = `<a href="https://example.com/">${"x".repeat(999)}</a>`;
+  const page = extractPage(links.repeat(3000), "https://a.jp/", "example.com");
+  assert.ok(performance.now() - startedAt < 1000);
+  assert.equal(page.links.length, 500);
+  assert.equal(page.links[0]?.anchor.length, 500);
 });

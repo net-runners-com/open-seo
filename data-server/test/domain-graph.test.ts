@@ -21,6 +21,7 @@ test("finds a domain and names the domains linking to it", async () => {
 
   const referrers = graph.referrers(2);
   assert.deepEqual([...referrers], [1, 3, 4, 5, 7, 30]);
+  assert.equal(graph.referrerCount(2), 6);
   assert.deepEqual(
     graph.names(referrers),
     [1, 3, 4, 5, 7, 30].map((id) => DOMAINS[id]),

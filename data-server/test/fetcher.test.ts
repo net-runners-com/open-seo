@@ -42,7 +42,10 @@ test("obeys robots.txt and treats a broken one as closed", async (t) => {
     (request, response) => {
       seen.push(request.url ?? "");
       if (request.url === "/robots.txt") {
-        response.writeHead(robotsStatus);
+        // Servers without a type for .txt send this.
+        response.writeHead(robotsStatus, {
+          "Content-Type": "application/octet-stream",
+        });
         response.end("User-agent: *\nDisallow: /no");
         return;
       }
@@ -80,14 +83,27 @@ test("checks robots.txt again where a redirect leads", async (t) => {
 
 test("decodes Japanese charsets and stops at the size limit", async (t) => {
   // "税理士" in Shift_JIS, declared only in the markup.
-  const sjis = Buffer.concat([
-    Buffer.from('<meta charset="Shift_JIS">'),
-    Buffer.from([0x90, 0xc5, 0x97, 0x9d, 0x8e, 0x6d]),
-  ]);
+  const sjis = (markup: string) =>
+    Buffer.concat([
+      Buffer.from(markup),
+      Buffer.from([0x90, 0xc5, 0x97, 0x9d, 0x8e, 0x6d]),
+    ]);
+  const declared: Record<string, Buffer> = {
+    "/meta": sjis('<meta charset="Shift_JIS">'),
+    "/alias": sjis('<meta charset="cp932">'),
+    "/xml": sjis('<?xml version="1.0" encoding="Shift_JIS"?>'),
+    "/bad-header": sjis('<meta charset="Shift_JIS">'),
+  };
   const base = await serve(t, (request, response) => {
     if (request.url === "/robots.txt") return response.writeHead(404).end();
-    response.writeHead(200, html);
-    if (request.url === "/sjis") return response.end(sjis);
+    const page = declared[request.url ?? ""];
+    response.writeHead(
+      200,
+      request.url === "/bad-header"
+        ? { "Content-Type": "text/html; charset=none" }
+        : html,
+    );
+    if (page) return response.end(page);
     const chunk = Buffer.alloc(1 << 20, "a");
     const more = () => {
       while (!response.destroyed && response.write(chunk));
@@ -97,8 +113,10 @@ test("decodes Japanese charsets and stops at the size limit", async (t) => {
     return response;
   });
   const fetcher = createFetcher({ allowPrivate: true, minIntervalMs: 0 });
-  const page = await fetcher.get(`${base}/sjis`);
-  assert.match("body" in page ? page.body : "", /税理士$/);
+  for (const path of Object.keys(declared)) {
+    const page = await fetcher.get(`${base}${path}`);
+    assert.match("body" in page ? page.body : "", /税理士$/, path);
+  }
   const endless = await fetcher.get(`${base}/endless`);
   assert.equal("body" in endless ? endless.body.length : 0, 3_000_000);
 });
@@ -116,4 +134,32 @@ test("spaces out requests to one domain, whoever asks", async (t) => {
   for (let i = 1; i < times.length; i++) {
     assert.ok((times[i] ?? 0) - (times[i - 1] ?? 0) >= 70);
   }
+});
+
+test("stays away from sites that ask for very long pauses", async (t) => {
+  const seen: string[] = [];
+  const base = await serve(t, (request, response) => {
+    seen.push(request.url ?? "");
+    response.writeHead(200, html);
+    response.end("User-agent: *\nCrawl-delay: 3000000");
+  });
+  const fetcher = createFetcher({ allowPrivate: true, minIntervalMs: 0 });
+  assert.deepEqual(await fetcher.get(`${base}/`), { error: "disallowed" });
+  assert.deepEqual(seen, ["/robots.txt"]);
+});
+
+test("a request budget covers robots.txt and every redirect", async (t) => {
+  let hits = 0;
+  const base = await serve(t, (request, response) => {
+    hits++;
+    if (request.url === "/robots.txt") return response.writeHead(404).end();
+    return response.writeHead(302, { Location: "/again" }).end();
+  });
+  const fetcher = createFetcher({ allowPrivate: true, minIntervalMs: 0 });
+  const budget = { left: 4 };
+  assert.deepEqual(await fetcher.get(`${base}/`, budget), {
+    error: "unreachable",
+  });
+  assert.equal(hits, 4);
+  assert.equal(budget.left, 0);
 });

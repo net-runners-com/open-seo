@@ -39,7 +39,7 @@ export function crawlProgress(sources: Sources, input: unknown) {
   const { target } = progressSchema.parse(input);
   const { graph, store } = sources;
   const { domain, node } = findDomain(graph, { target });
-  const referring = node === null ? 0 : graph.referrers(node).length;
+  const referring = node === null ? 0 : graph.referrerCount(node);
   return {
     ...store.progress(domain),
     /** Referring domains not looked at within the last month. */

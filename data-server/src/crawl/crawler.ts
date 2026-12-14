@@ -33,6 +33,8 @@ export function createCrawler({
     const gone = reply.status === 404 || reply.status === 410;
     // Anything else (timeout, 5xx, 403) says nothing about the link.
     if (reply.status !== 200 && !gone) return;
+    // Sent to another site, such as a sign-in page: this one never opened.
+    if (getDomain(reply.url) !== getDomain(url)) return;
     const links = gone ? [] : extractPage(reply.body, reply.url, target).links;
     store.savePage(target, getDomain(url) ?? "", url, links);
   }
