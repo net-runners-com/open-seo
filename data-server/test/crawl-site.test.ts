@@ -45,6 +45,19 @@ test("finds the page through the WordPress search and confirms it there", async 
   assert.ok(!asked.includes("https://a.jp/other"));
 });
 
+test("a page that says nofollow in its header passes nothing on", async () => {
+  const url = "https://a.jp/";
+  const { asked, fetcher } = fakeWeb({
+    [url]: {
+      ...{ status: 200, url, nofollow: true },
+      body: `${LINK}<a href="/example">next</a>`,
+    },
+  });
+  const result = await crawl(fetcher);
+  assert.equal(result.pages[0]?.links[0]?.dofollow, false);
+  assert.ok(!asked.includes("https://a.jp/example"));
+});
+
 test("looks first at pages named after the target", async () => {
   const links = Array.from({ length: 40 }, (_, i) => `<a href="/p${i}">x</a>`);
   const { asked, fetcher } = fakeWeb({

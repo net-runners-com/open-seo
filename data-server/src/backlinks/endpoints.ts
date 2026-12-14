@@ -143,25 +143,25 @@ export const BACKLINK_ENDPOINTS: Record<
     const { field, ascending } = parseOrder(request, TOP_PAGE_COLUMNS);
     const { domain } = findDomain(graph, request);
 
-    const sitesByPage = new Map<string, string[]>();
+    const linksByPage = new Map<string, StoredLink[]>();
     for (const link of store.links(domain)) {
       if (link.lostAt) continue;
-      const page = link.urlTo.replace(/#.*$/, "");
-      const sites = sitesByPage.get(page);
-      if (sites) sites.push(link.domainFrom);
-      else sitesByPage.set(page, [link.domainFrom]);
+      const page = pageKey(link.urlTo);
+      const links = linksByPage.get(page);
+      if (links) links.push(link);
+      else linksByPage.set(page, [link]);
     }
-    if (sitesByPage.size === 0) {
+    if (linksByPage.size === 0) {
       throw new RequestError(
         "Top pages are built from confirmed links, and there are none for this domain yet. Find linking pages first.",
       );
     }
     const key = field === "referring_domains" ? field : "backlinks";
     const direction = field === key && ascending ? 1 : -1;
-    const pages = Array.from(sitesByPage, ([page, sites]) => ({
-      page,
-      backlinks: sites.length,
-      referring_domains: new Set(sites).size,
+    const pages = Array.from(linksByPage.values(), (links) => ({
+      page: commonestUrl(links),
+      backlinks: links.length,
+      referring_domains: new Set(links.map((link) => link.domainFrom)).size,
       rank: null,
       broken_backlinks: null,
     }))
@@ -183,6 +183,23 @@ export const BACKLINK_ENDPOINTS: Record<
     };
   },
 };
+
+/** http or https, with or without www, is one page to anybody reading this. */
+const pageKey = (url: string) =>
+  url.replace(/^https?:\/\/(?:www\.)?/, "").replace(/#.*$/, "");
+
+function commonestUrl(links: StoredLink[]): string {
+  const counts = new Map<string, number>();
+  for (const { urlTo } of links) {
+    const url = urlTo.replace(/#.*$/, "");
+    counts.set(url, (counts.get(url) ?? 0) + 1);
+  }
+  let [best = ""] = counts.keys();
+  for (const [url, count] of counts) {
+    if (count > (counts.get(best) ?? 0)) best = url;
+  }
+  return best;
+}
 
 type ConfirmedRow = { link: StoredLink; strength: number };
 
@@ -228,9 +245,11 @@ function listBacklinks(
     return byDay || (strengthAscending ? 1 : -1) * (a.strength - b.strength);
   });
 
-  const unlinked = candidateReferrers(graph, node, request.filters).filter(
-    (referrer) => !linkedNodes.has(referrer),
-  );
+  const candidates = candidateReferrers(graph, node, request.filters);
+  const unlinked =
+    linkedNodes.size === 0
+      ? candidates
+      : candidates.filter((referrer) => !linkedNodes.has(referrer));
   const bare = sortByStrength(
     graph,
     filterReferrers(

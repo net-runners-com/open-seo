@@ -92,9 +92,10 @@ export function openStore(path: string) {
   const selectLinks = db.prepare(
     "SELECT * FROM links WHERE target = ? ORDER BY id",
   );
-  const recentSites = db.prepare(`
-    SELECT domain FROM crawl_sites
-    WHERE target = ? AND (status IN ('queued', 'running') OR crawled_at > ?)`);
+  const listSites = db.prepare(`
+    SELECT domain, CASE WHEN status IN ('queued', 'running') THEN NULL
+                        ELSE crawled_at END AS crawled_at
+    FROM crawl_sites WHERE target = ? ORDER BY crawled_at, id`);
   const countSites = db.prepare(`
     SELECT count(*) FILTER (WHERE status IN ('queued', 'running')) AS waiting,
            count(*) FILTER (WHERE status NOT IN ('queued', 'running')) AS checked
@@ -189,10 +190,12 @@ export function openStore(path: string) {
         lostAt: row.lost_at,
       }));
     },
-    /** Sites waiting, or crawled since the given time. */
-    sitesSince(target: string, since: Date): Set<string> {
-      const rows = recentSites.all(target, since.toISOString());
-      return new Set(rows.map((row) => String(row.domain)));
+    /** Every site tried, longest ago first. No date while it is waiting. */
+    sites(target: string): { domain: string; crawledAt: string | null }[] {
+      return listSites.all(target).map((row) => ({
+        domain: String(row.domain),
+        crawledAt: row.crawled_at === null ? null : String(row.crawled_at),
+      }));
     },
     progress(target: string) {
       const sites = countSites.get(target);

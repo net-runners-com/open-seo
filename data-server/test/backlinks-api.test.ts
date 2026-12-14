@@ -5,6 +5,7 @@ import { after, before, test } from "node:test";
 import { buildIndex } from "../src/graph/build-index.ts";
 import { openDomainGraph } from "../src/graph/domain-graph.ts";
 import { createCrawler } from "../src/crawl/crawler.ts";
+import { startCrawl } from "../src/crawl/endpoints.ts";
 import type { Fetcher } from "../src/crawl/fetcher.ts";
 import { openStore } from "../src/crawl/store.ts";
 import { createHandler } from "../src/server.ts";
@@ -13,7 +14,8 @@ import { DOMAINS, writeRelease } from "./graph-fixture.ts";
 const TOKEN = "test-token-0123456789";
 const SPAM_FILTER = ["backlinks_spam_score", "<=", 40];
 const PAGE = `<a href="https://site11.com/a" rel="nofollow">one</a>
-  <a href="https://site11.com/b">two</a>`;
+  <a href="https://site11.com/b">two</a>
+  <a href="http://www.site11.com/b">two again</a>`;
 /** site13 and site16 link to site11 from their home pages. Nobody else answers. */
 const fetcher: Fetcher = {
   get: async (url) =>
@@ -26,9 +28,10 @@ const store = openStore(":memory:");
 const crawler = createCrawler({ fetcher, store });
 let server: ReturnType<typeof createServer>;
 let base = "";
+let dir = "";
 
 before(async () => {
-  const dir = writeRelease(DOMAINS);
+  dir = writeRelease(DOMAINS);
   await buildIndex(dir);
   const graph = openDomainGraph(dir);
   server = createServer(createHandler({ graph, store, crawler, token: TOKEN }));
@@ -246,7 +249,7 @@ test("crawled links are laid over the domain rows", async () => {
     waiting: 0,
     checked: 5,
     sitesWithLinks: 2,
-    links: 4,
+    links: 6,
     remaining: 1,
   });
 
@@ -291,6 +294,7 @@ test("crawled links are laid over the domain rows", async () => {
     [
       ["site13.com", "https://site11.com/a", false],
       ["site13.com", "https://site11.com/b", true],
+      ["site13.com", "http://www.site11.com/b", true],
     ],
   );
   // Unconfirmed domains cannot match a filter about the link itself.
@@ -309,8 +313,9 @@ test("crawled links are laid over the domain rows", async () => {
   });
   assert.deepEqual(pages.result[0].items, [
     {
+      // http:// and www. are the same page.
       page: "https://site11.com/b",
-      backlinks: 2,
+      backlinks: 4,
       referring_domains: 2,
       rank: null,
       broken_backlinks: null,
@@ -320,4 +325,37 @@ test("crawled links are laid over the domain rows", async () => {
     target: "site11.com",
   });
   assert.equal(summary.result[0].backlinks, null);
+});
+
+test("visits new sites before returning to old ones", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01") });
+  const queued: string[][] = [];
+  const visits = openStore(":memory:");
+  const sources = {
+    graph: openDomainGraph(dir),
+    store: visits,
+    crawler: {
+      ...crawler,
+      crawl: (target: string, domains: string[]) => {
+        queued.push(domains);
+        visits.enqueue(target, domains);
+        for (const domain of domains) {
+          visits.finish({ target, domain }, "done", 1);
+        }
+      },
+    },
+  };
+  const start = (limit: number) => {
+    startCrawl(sources, { target: "site11.com", limit });
+    return queued.at(-1);
+  };
+  assert.deepEqual(start(2), ["site10.com", "site16.com"]);
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  assert.deepEqual(start(1), ["example.jp"]);
+  // The giants were never tried, so even they come before a second visit.
+  t.mock.timers.tick(40 * 24 * 60 * 60 * 1000);
+  assert.deepEqual(start(5), [
+    ...["site12.com", "site13.com", "site14.com"],
+    ...["site10.com", "site16.com"],
+  ]);
 });

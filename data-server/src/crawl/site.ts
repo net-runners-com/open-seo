@@ -69,7 +69,12 @@ export async function crawlSite(
     opened.add(reply.url);
     // A redirect may have left the site; that page is not this domain's link.
     if (!isOurs(reply.url)) return reply;
-    const { links, internal } = extractPage(reply.body, reply.url, target);
+    const { links, internal } = extractPage(
+      reply.body,
+      reply.url,
+      target,
+      reply.nofollow,
+    );
     result.pages.push({ url: reply.url, links });
     for (const next of internal) {
       if (candidates.size < MAX_CANDIDATES) candidates.add(next);

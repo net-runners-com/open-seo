@@ -5,6 +5,8 @@ type Props = {
   pageSize: number;
   pageSizes: readonly number[];
   totalCount: number | null;
+  /** Rows on this page, for lists whose total is unknown. */
+  rowCount?: number;
   hasNextPage: boolean;
   isLoading: boolean;
   onPageChange: (nextPage: number) => void;
@@ -15,12 +17,13 @@ function formatRange(
   page: number,
   pageSize: number,
   totalCount: number | null,
+  rowCount: number,
 ) {
   const start = (page - 1) * pageSize + 1;
+  if (totalCount === 0 || rowCount === 0) return "0";
   if (totalCount == null) {
-    return `${start.toLocaleString()}–${(start + pageSize - 1).toLocaleString()}`;
+    return `${start.toLocaleString()}–${(start + rowCount - 1).toLocaleString()}`;
   }
-  if (totalCount === 0) return "0";
   const end = Math.min(totalCount, start + pageSize - 1);
   return `${start.toLocaleString()}–${end.toLocaleString()} of ${totalCount.toLocaleString()}`;
 }
@@ -30,6 +33,7 @@ export function TablePagination({
   pageSize,
   pageSizes,
   totalCount,
+  rowCount = pageSize,
   hasNextPage,
   isLoading,
   onPageChange,
@@ -43,7 +47,7 @@ export function TablePagination({
   return (
     <div className="flex flex-col gap-3 border-t border-base-300 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-2 text-sm text-base-content/70 tabular-nums">
-        <span>{formatRange(page, pageSize, totalCount)}</span>
+        <span>{formatRange(page, pageSize, totalCount, rowCount)}</span>
         {isLoading ? (
           <span className="loading loading-spinner loading-xs" />
         ) : null}

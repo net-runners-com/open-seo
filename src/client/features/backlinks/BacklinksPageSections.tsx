@@ -273,6 +273,7 @@ export function BacklinksResultsCard({
         pageSize={pagination.pageSize}
         pageSizes={BACKLINKS_PAGE_SIZES}
         totalCount={pagination.totalCount}
+        rowCount={activeRows.length}
         hasNextPage={pagination.hasNextPage}
         isLoading={pagination.isFetching}
         onPageChange={onPageChange}

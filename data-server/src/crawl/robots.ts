@@ -7,6 +7,34 @@ export type Robots = {
   sitemaps: string[];
 };
 
+const AGENT = /^([a-z0-9_-]+)\s*:/;
+const HAS_VALUE = /^(?:max-|unavailable_after)/;
+
+/**
+ * Reads robots directives as they appear in an X-Robots-Tag header or a meta
+ * tag. Google counts as well: what it may not follow is no use as a backlink.
+ */
+export function forbidsFollowing(directives: string): boolean {
+  let applies = true;
+  return directives
+    .toLowerCase()
+    .split(",")
+    .some((token) => {
+      let rule = token.trim();
+      const agent = HAS_VALUE.test(rule) ? null : AGENT.exec(rule);
+      if (agent) {
+        applies = isAddressed(agent[1] ?? "");
+        rule = rule.slice(agent[0].length).trim();
+      }
+      return applies && (rule === "nofollow" || rule === "none");
+    });
+}
+
+export const isAddressed = (agent: string) =>
+  ["robots", "googlebot", CRAWLER_NAME.toLowerCase()].includes(
+    agent.toLowerCase(),
+  );
+
 type Rule = {
   allow: boolean;
   matches: (path: string) => boolean;

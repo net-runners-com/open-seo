@@ -35,7 +35,9 @@ export function createCrawler({
     if (reply.status !== 200 && !gone) return;
     // Sent to another site, such as a sign-in page: this one never opened.
     if (getDomain(reply.url) !== getDomain(url)) return;
-    const links = gone ? [] : extractPage(reply.body, reply.url, target).links;
+    const links = gone
+      ? []
+      : extractPage(reply.body, reply.url, target, reply.nofollow).links;
     store.savePage(target, getDomain(url) ?? "", url, links);
   }
 

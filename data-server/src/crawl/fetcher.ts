@@ -2,7 +2,12 @@ import { lookup } from "node:dns";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { getDomain } from "tldts";
 import { Agent, fetch } from "undici";
-import { CRAWLER_NAME, parseRobots, type Robots } from "./robots.ts";
+import {
+  CRAWLER_NAME,
+  forbidsFollowing,
+  parseRobots,
+  type Robots,
+} from "./robots.ts";
 
 const USER_AGENT = `${CRAWLER_NAME}/0.1`;
 const MAX_BYTES = 3_000_000;
@@ -12,7 +17,13 @@ const MAX_REDIRECTS = 5;
 const MAX_CRAWL_DELAY_MS = 30_000;
 const ROBOTS_TTL_MS = 24 * 60 * 60 * 1000;
 
-export type Page = { status: number; url: string; body: string };
+export type Page = {
+  status: number;
+  url: string;
+  body: string;
+  /** An X-Robots-Tag header rules out following its links. */
+  nofollow?: boolean;
+};
 export type FetchFailure = {
   status?: undefined;
   /**
@@ -126,7 +137,10 @@ export function createFetcher({
     const body = readable
       ? decode(await readLimited(response.body), type)
       : (await response.body?.cancel(), "");
-    return { status: response.status, location, body };
+    const nofollow = forbidsFollowing(
+      response.headers.get("x-robots-tag") ?? "",
+    );
+    return { status: response.status, location, body, nofollow };
   }
 
   /** Follows redirects, checking each hop's address before connecting. */
@@ -178,8 +192,9 @@ export function createFetcher({
           if (!robots.allows(target)) return { error: "disallowed" };
           const pause = Math.max(minIntervalMs, robots.crawlDelayMs);
           const reply = await inTurn(target, pause, budget);
-          if (reply.status < 300 || reply.status >= 400) {
-            return { status: reply.status, url: target.href, body: reply.body };
+          const { status, body, nofollow } = reply;
+          if (status < 300 || status >= 400) {
+            return { status, url: target.href, body, nofollow };
           }
           if (!reply.location || !URL.canParse(reply.location, target)) break;
           url = new URL(reply.location, target);

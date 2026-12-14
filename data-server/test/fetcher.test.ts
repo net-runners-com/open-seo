@@ -136,6 +136,16 @@ test("spaces out requests to one domain, whoever asks", async (t) => {
   }
 });
 
+test("passes on a nofollow sent as a header", async (t) => {
+  const base = await serve(t, (_request, response) => {
+    response.writeHead(200, { ...html, "X-Robots-Tag": "nofollow" });
+    response.end("");
+  });
+  const fetcher = createFetcher({ allowPrivate: true, minIntervalMs: 0 });
+  const page = await fetcher.get(`${base}/`);
+  assert.equal("body" in page && page.nofollow, true);
+});
+
 test("stays away from sites that ask for very long pauses", async (t) => {
   const seen: string[] = [];
   const base = await serve(t, (request, response) => {

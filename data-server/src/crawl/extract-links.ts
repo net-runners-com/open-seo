@@ -1,5 +1,6 @@
 import { Parser } from "htmlparser2";
 import { getDomain } from "tldts";
+import { forbidsFollowing, isAddressed } from "./robots.ts";
 
 export type FoundLink = {
   urlTo: string;
@@ -32,12 +33,14 @@ export function extractPage(
   html: string,
   pageUrl: string,
   target: string,
+  /** The page said so in a header. */
+  nofollow = false,
 ): { links: FoundLink[]; internal: string[] } {
   const site = getDomain(pageUrl) ?? new URL(pageUrl).hostname;
   const links: FoundLink[] = [];
   const internal = new Set<string>();
   let base = pageUrl;
-  let pageNofollow = false;
+  let pageNofollow = nofollow;
   let inCode = false;
   let open: { link: FoundLink; text: string; alt: string | null } | null = null;
 
@@ -55,8 +58,8 @@ export function extractPage(
       if (name === "base" && attributes.href) {
         base = toUrl(attributes.href, pageUrl)?.href ?? base;
       }
-      if (name === "meta" && attributes.name?.toLowerCase() === "robots") {
-        pageNofollow ||= /nofollow|none/i.test(attributes.content ?? "");
+      if (name === "meta" && isAddressed(attributes.name ?? "")) {
+        pageNofollow ||= forbidsFollowing(attributes.content ?? "");
       }
       if (name === "img" && open) open.alt ??= attributes.alt ?? "";
       if (CODE.has(name)) inCode = true;
@@ -99,6 +102,7 @@ export function extractPage(
   parser.end(html);
   close();
 
-  if (pageNofollow) for (const link of links) link.dofollow = false;
-  return { links, internal: [...internal] };
+  if (!pageNofollow) return { links, internal: [...internal] };
+  for (const link of links) link.dofollow = false;
+  return { links, internal: [] };
 }

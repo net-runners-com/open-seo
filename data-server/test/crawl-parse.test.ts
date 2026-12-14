@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractPage } from "../src/crawl/extract-links.ts";
-import { parseRobots } from "../src/crawl/robots.ts";
+import { forbidsFollowing, parseRobots } from "../src/crawl/robots.ts";
 
 test("robots: our own group wins, then the longest matching rule", () => {
   const robots = parseRobots(`
@@ -77,6 +77,20 @@ test("a page-wide nofollow applies to every link", () => {
     "example.com",
   );
   assert.equal(page.links[0]?.dofollow, false);
+});
+
+test("reads X-Robots-Tag for everyone, Google and us", () => {
+  for (const [header, expected] of [
+    ["noindex, nofollow", true],
+    ["none", true],
+    ["googlebot: nofollow", true],
+    ["unavailable_after: Sunday, 25-Jun-2027 15:00:00 GMT, nofollow", true],
+    ["noindex", false],
+    ["max-image-preview:none", false],
+    ["otherbot: noindex, nofollow", false],
+  ] as const) {
+    assert.equal(forbidsFollowing(header), expected, header);
+  }
 });
 
 test("hostile pages cost little time or space", () => {

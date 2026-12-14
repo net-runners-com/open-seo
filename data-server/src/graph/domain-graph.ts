@@ -17,7 +17,7 @@ export type DomainGraph = {
   links: number;
   /** Null when the domain is not in this release, which is not "no links". */
   lookup(domain: string): number | null;
-  /** Ids of the domains linking to `node`, ascending. */
+  /** Ids of the domains linking to `node`, ascending. Shared: do not modify. */
   referrers(node: number): Uint32Array;
   /** Their number, without reading a list that can hold millions. */
   referrerCount(node: number): number;
@@ -61,6 +61,9 @@ export function openDomainGraph(dir: string): DomainGraph {
       .split("\n");
   };
 
+  /** Paging and starting a crawl ask for the same long list again. */
+  let latest: { node: number; referrers: Uint32Array } | null = null;
+
   return {
     release: meta.release,
     domains: meta.domains,
@@ -77,7 +80,13 @@ export function openDomainGraph(dir: string): DomainGraph {
       const at = readBlock(low).indexOf(wanted);
       return at === -1 ? null : low * meta.namesPerBlock + at;
     },
-    referrers: (node) => readSuccessors(reader, props, offsetOf, node),
+    referrers(node) {
+      if (latest?.node !== node) {
+        const referrers = readSuccessors(reader, props, offsetOf, node);
+        latest = { node, referrers };
+      }
+      return latest.referrers;
+    },
     referrerCount(node) {
       // Every record starts with the length of its list.
       reader.seek(offsetOf(node));
