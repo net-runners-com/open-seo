@@ -7,6 +7,7 @@ import { createCrawler } from "./crawl/crawler.ts";
 import { createFetcher } from "./crawl/fetcher.ts";
 import { openStore } from "./crawl/store.ts";
 import { openDomainGraph } from "./graph/domain-graph.ts";
+import { createLighthouse } from "./lighthouse/lighthouse.ts";
 import { createHandler } from "./server.ts";
 
 const config = loadConfig();
@@ -22,6 +23,12 @@ const store = openStore(linksDb);
 const crawler = createCrawler({ fetcher: createFetcher(), store });
 server.on(
   "request",
-  createHandler({ graph, store, crawler, token: config.LOCAL_API_TOKEN }),
+  createHandler({
+    graph,
+    store,
+    crawler,
+    lighthouse: createLighthouse(),
+    token: config.LOCAL_API_TOKEN,
+  }),
 );
 console.log(`Local data server on http://127.0.0.1:${config.PORT}`);

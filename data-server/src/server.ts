@@ -4,16 +4,16 @@ import { z } from "zod";
 import { BACKLINK_ENDPOINTS, type Sources } from "./backlinks/endpoints.ts";
 import { RequestError } from "./backlinks/filters.ts";
 import { crawlProgress, startCrawl } from "./crawl/endpoints.ts";
+import type { Lighthouse } from "./lighthouse/lighthouse.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
 /** Not a DataForSEO code: OpenSEO shows the message to the user as is. */
 const CANNOT_ANSWER = 59000;
 
+type Options = Sources & { token: string; lighthouse: Lighthouse };
 type Reply = { status: number; body: unknown };
 
-export function createHandler(
-  options: Sources & { token: string },
-): http.RequestListener {
+export function createHandler(options: Options): http.RequestListener {
   const credentials = Buffer.from(`local:${options.token}`).toString("base64");
   const expected = Buffer.from(`Basic ${credentials}`);
 
@@ -36,7 +36,7 @@ export function createHandler(
 
 async function handle(
   request: http.IncomingMessage,
-  sources: Sources,
+  sources: Options,
 ): Promise<Reply> {
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
@@ -55,7 +55,7 @@ async function handle(
   if (path === "/local/crawl") {
     return answerLocal(() => startCrawl(sources, parseTask(body)));
   }
-  return { status: 200, body: envelope(runTask(path, body, sources)) };
+  return { status: 200, body: envelope(await runTask(path, body, sources)) };
 }
 
 /** Bodies are a list of tasks, as at DataForSEO. OpenSEO sends one at a time. */
@@ -83,7 +83,7 @@ function answerLocal(run: () => unknown): Reply {
  * Failures come back as a failed task on HTTP 200, as DataForSEO does, so
  * OpenSEO neither retries them nor reads them as an empty result.
  */
-function runTask(path: string, body: string, sources: Sources) {
+async function runTask(path: string, body: string, sources: Options) {
   const task = (
     status_code: number,
     status_message: string,
@@ -97,7 +97,11 @@ function runTask(path: string, body: string, sources: Sources) {
     result,
   });
 
-  const handler = BACKLINK_ENDPOINTS[path];
+  const backlinks = BACKLINK_ENDPOINTS[path];
+  const handler =
+    path === "/v3/on_page/lighthouse/live/json"
+      ? sources.lighthouse
+      : backlinks && ((task: unknown) => backlinks(sources, task));
   if (!handler) {
     return task(
       CANNOT_ANSWER,
@@ -105,7 +109,7 @@ function runTask(path: string, body: string, sources: Sources) {
     );
   }
   try {
-    return task(20000, "Ok.", [handler(sources, parseTask(body))]);
+    return task(20000, "Ok.", [await handler(parseTask(body))]);
   } catch (error) {
     if (error instanceof RequestError)
       return task(CANNOT_ANSWER, error.message);

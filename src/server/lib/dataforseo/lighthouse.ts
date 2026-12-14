@@ -7,6 +7,7 @@ import {
   type DataforseoResponseLike,
   type DataforseoTaskLike,
 } from "@/server/lib/dataforseo/envelope";
+import { usesLocalData } from "@/server/lib/dataforseo/local-status";
 import {
   parseDataforseoLighthousePayload,
   requestCategories,
@@ -16,6 +17,9 @@ import type { StoredLighthousePayload } from "@/server/lib/lighthouseStoredPaylo
 
 const LIGHTHOUSE_PATH = "/v3/on_page/lighthouse/live/json";
 const REQUEST_TIMEOUT_MS = 60_000;
+// Our own machine runs checks one after another, and an audit sends ten at
+// once. Just under the workflow step's five minutes.
+const LOCAL_REQUEST_TIMEOUT_MS = 280_000;
 
 // One payload read+parse at a time per isolate. This module runs in the
 // open-seo-audit worker, and the raw Lighthouse payload (1-10MB, held several
@@ -42,7 +46,10 @@ export async function fetchLighthouseResult(input: {
   // otherwise cover a body read queued behind the lock past 60s and abort an
   // already-billed call unmetered.
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    (await usesLocalData()) ? LOCAL_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+  );
   let response: Response;
   try {
     response = await dataforseoPostResponse(

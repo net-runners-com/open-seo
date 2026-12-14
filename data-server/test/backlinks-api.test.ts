@@ -8,6 +8,7 @@ import { createCrawler } from "../src/crawl/crawler.ts";
 import { startCrawl } from "../src/crawl/endpoints.ts";
 import type { Fetcher } from "../src/crawl/fetcher.ts";
 import { openStore } from "../src/crawl/store.ts";
+import { createLighthouse } from "../src/lighthouse/lighthouse.ts";
 import { createHandler } from "../src/server.ts";
 import { DOMAINS, writeRelease } from "./graph-fixture.ts";
 
@@ -34,7 +35,15 @@ before(async () => {
   dir = writeRelease(DOMAINS);
   await buildIndex(dir);
   const graph = openDomainGraph(dir);
-  server = createServer(createHandler({ graph, store, crawler, token: TOKEN }));
+  server = createServer(
+    createHandler({
+      graph,
+      store,
+      crawler,
+      lighthouse: createLighthouse(),
+      token: TOKEN,
+    }),
+  );
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
