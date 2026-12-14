@@ -45,3 +45,6 @@ dist-sourcemaps/
 # Alchemy local state + bundle artifacts (SaaS deploys)
 .alchemy/
 runner/node_modules/
+data-server/node_modules/
+data-server/data/
+data-server/.env

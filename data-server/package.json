@@ -1,0 +1,23 @@
+{
+  "name": "openseo-data-server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
+    "start": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env src/main.ts",
+    "measure": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env scripts/measure.ts",
+    "test": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file-if-exists=.env --test 'test/*.test.ts'",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "^1.66.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "5.9"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["web/**/*", "badseo/**/*"],
+  "exclude": ["web/**/*", "badseo/**/*", "data-server/**/*"],
   "compilerOptions": {
     "strict": true,
     "esModuleInterop": true,
