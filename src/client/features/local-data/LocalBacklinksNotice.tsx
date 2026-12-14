@@ -1,8 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { getLocalData } from "@/serverFunctions/localData";
+import { LinkingPagesCrawl } from "./LinkingPagesCrawl";
 
 /** Says what the numbers are when they come from data-server/, not DataForSEO. */
-export function LocalBacklinksNotice() {
+export function LocalBacklinksNotice({
+  projectId,
+  domain,
+}: {
+  projectId: string;
+  /** Set once the lookup has found referring domains to visit. */
+  domain: string | null;
+}) {
   const { data } = useQuery({
     queryKey: ["localData"],
     queryFn: () => getLocalData(),
@@ -24,14 +32,18 @@ export function LocalBacklinksNotice() {
 
   const { release, domains } = data.backlinks;
   return (
-    <div className="alert text-sm">
-      <span>
+    <div className="alert flex-wrap text-sm">
+      <span className="min-w-0 flex-1 basis-96">
         <strong>Local data.</strong> Which domains link to a site, from Common
         Crawl {release} ({domains.toLocaleString()} domains). Subdomains are
         always included. Rank is our estimate from the number of referring
-        domains, and lists follow it unless you sort by domain. Anything shown
-        as “-”, including source pages and anchors, has not been collected yet.
+        domains. Confirmed links come first, then domains by rank, and top pages
+        count confirmed links only. Anything shown as “-” has not been collected
+        yet.
       </span>
+      {domain ? (
+        <LinkingPagesCrawl key={domain} projectId={projectId} domain={domain} />
+      ) : null}
     </div>
   );
 }

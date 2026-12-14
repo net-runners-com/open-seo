@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dataforseoGet } from "@/server/lib/dataforseo/core";
+import { dataforseoGet, dataforseoPost } from "@/server/lib/dataforseo/core";
+import { AppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 
 const statusSchema = z.object({
@@ -10,6 +11,16 @@ const statusSchema = z.object({
   }),
 });
 
+const crawlSchema = z.object({
+  /** Sites queued or being visited right now. */
+  waiting: z.number(),
+  checked: z.number(),
+  sitesWithLinks: z.number(),
+  links: z.number(),
+  /** Referring domains not visited within the last month. */
+  remaining: z.number(),
+});
+
 /** True when DATAFORSEO_BASE_URL points at our own data-server/. */
 export async function usesLocalData(): Promise<boolean> {
   return Boolean(await getOptionalEnvValue("DATAFORSEO_BASE_URL"));
@@ -17,7 +28,7 @@ export async function usesLocalData(): Promise<boolean> {
 
 /** For text readers (MCP), who never see the notice on the Backlinks page. */
 export const LOCAL_BACKLINKS_NOTE =
-  "Local data: referring domains from a Common Crawl release, weeks to months old, always including subdomains. Rank is an estimate from referring-domain counts and is the default order. Empty or ? values have not been collected; they are not zero.";
+  "Local data: referring domains from a Common Crawl release, weeks to months old, always including subdomains. Linking pages are only those found so far by the local crawler. Rank is an estimate from referring-domain counts and is the default order. Empty or ? values have not been collected; they are not zero.";
 
 /** Null when OpenSEO talks to DataForSEO itself. */
 export async function getLocalDataStatus() {
@@ -29,4 +40,27 @@ export async function getLocalDataStatus() {
     console.warn("local-data.status-failed", error);
     return { reachable: false as const };
   }
+}
+
+export async function getLocalCrawl(domain: string) {
+  await assertLocalData();
+  const query = new URLSearchParams({ target: domain });
+  return crawlSchema.parse(await dataforseoGet(`/local/crawl?${query}`));
+}
+
+/** Visits the next batch of referring sites from this machine. */
+export async function startLocalCrawl(domain: string) {
+  await assertLocalData();
+  return crawlSchema.parse(
+    await dataforseoPost("/local/crawl", [{ target: domain }]),
+  );
+}
+
+/** These paths do not exist at DataForSEO, so never send them there. */
+async function assertLocalData(): Promise<void> {
+  if (await usesLocalData()) return;
+  throw new AppError(
+    "VALIDATION_ERROR",
+    "Finding linking pages needs the local data server",
+  );
 }

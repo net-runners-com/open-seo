@@ -10,6 +10,8 @@ export type FoundLink = {
 };
 
 const NOT_FOLLOWED = new Set(["nofollow", "ugc", "sponsored"]);
+/** Their text is not shown, yet CSS-in-JS puts them inside links. */
+const CODE = new Set(["style", "script"]);
 const NOT_A_PAGE =
   /\.(?:jpe?g|png|gif|webp|svg|ico|pdf|zip|css|js|xml|json|mp[34]|woff2?|docx?|xlsx?|pptx?)$/i;
 
@@ -32,6 +34,7 @@ export function extractPage(
   const internal = new Set<string>();
   let base = pageUrl;
   let pageNofollow = false;
+  let inCode = false;
   let open: { link: FoundLink; text: string; alt: string | null } | null = null;
 
   const close = () => {
@@ -52,6 +55,7 @@ export function extractPage(
         pageNofollow ||= /nofollow|none/i.test(attributes.content ?? "");
       }
       if (name === "img" && open) open.alt ??= attributes.alt ?? "";
+      if (CODE.has(name)) inCode = true;
       if (name !== "a") return;
       close();
       const url = toUrl(attributes.href ?? "", base);
@@ -81,9 +85,10 @@ export function extractPage(
       }
     },
     ontext(text) {
-      if (open) open.text += text;
+      if (open && !inCode) open.text += text;
     },
     onclosetag(name) {
+      if (CODE.has(name)) inCode = false;
       if (name === "a") close();
     },
   });

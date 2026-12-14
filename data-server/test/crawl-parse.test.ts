@@ -36,7 +36,7 @@ test("finds links to the target and its subdomains, with their attributes", () =
     `<base href="https://a.jp/blog/">
      <a href="https://example.com/x?a=1&amp;b=2" rel="nofollow UGC">税理士 <b>なら</b>
        ここ</a>
-     <a href="//help.example.com/"><img src="i.png" alt="ロゴ"></a>
+     <a href="//help.example.com/"><style>.a{width:1px}</style><img src="i.png" alt="ロゴ"></a>
      <a href="https://notexample.com/">no</a>
      <a href="mailto:a@example.com">no</a>
      <a href="../about#team">about</a><a href="/file.zip">zip</a>`,

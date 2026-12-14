@@ -232,7 +232,7 @@ test("crawled links are laid over the domain rows", async () => {
   const crawl = await fetch(`${base}/local/crawl`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ target: "site11.com", limit: 5 }),
+    body: JSON.stringify([{ target: "site11.com", limit: 5 }]),
   });
   assert.equal(crawl.status, 200);
   await crawler.idle();

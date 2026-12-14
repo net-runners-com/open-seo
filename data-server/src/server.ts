@@ -51,9 +51,14 @@ async function handle(
     return { status: 413, body: envelopeError(40000, "Request too large") };
   }
   if (path === "/local/crawl") {
-    return answerLocal(() => startCrawl(sources, JSON.parse(body)));
+    return answerLocal(() => startCrawl(sources, parseTask(body)));
   }
   return { status: 200, body: envelope(runTask(path, body, sources)) };
+}
+
+/** Bodies are a list of tasks, as at DataForSEO. OpenSEO sends one at a time. */
+function parseTask(body: string): unknown {
+  return z.array(z.unknown()).length(1).parse(JSON.parse(body))[0];
 }
 
 /** Our own endpoints have no DataForSEO task to fail, so they fail as HTTP. */
@@ -98,8 +103,7 @@ function runTask(path: string, body: string, sources: Sources) {
     );
   }
   try {
-    const [input] = z.array(z.unknown()).length(1).parse(JSON.parse(body));
-    return task(20000, "Ok.", [handler(sources, input)]);
+    return task(20000, "Ok.", [handler(sources, parseTask(body))]);
   } catch (error) {
     if (error instanceof RequestError)
       return task(CANNOT_ANSWER, error.message);

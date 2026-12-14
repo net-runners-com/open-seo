@@ -63,7 +63,7 @@ function StatusCell({ status }: { status: "loading" | "error" | "empty" }) {
     <span className="pl-6 text-sm text-base-content/60">
       {status === "error"
         ? "Couldn't load this domain's links."
-        : "No other links from this domain."}
+        : "No other links found from this domain."}
     </span>
   );
 }

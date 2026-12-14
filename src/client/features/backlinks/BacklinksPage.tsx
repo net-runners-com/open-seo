@@ -201,7 +201,14 @@ export function BacklinksPage({
           }}
         />
 
-        <LocalBacklinksNotice />
+        <LocalBacklinksNotice
+          projectId={projectId}
+          domain={
+            overviewQuery.data?.summary.referringDomains
+              ? overviewQuery.data.displayTarget
+              : null
+          }
+        />
 
         <BacklinksBody
           projectId={projectId}
