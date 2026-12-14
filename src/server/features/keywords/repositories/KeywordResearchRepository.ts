@@ -58,17 +58,18 @@ type SavedKeywordListRow = {
   tags: SavedKeywordTagRecord[];
 };
 
+/** A metric left undefined keeps the value already stored. */
 async function upsertKeywordMetric(params: {
   projectId: string;
   keyword: string;
   locationCode: number;
   languageCode: string;
-  searchVolume: number | null;
-  cpc: number | null;
-  competition: number | null;
-  keywordDifficulty: number | null;
-  intent: string | null;
-  monthlySearchesJson: string;
+  searchVolume?: number | null;
+  cpc?: number | null;
+  competition?: number | null;
+  keywordDifficulty?: number | null;
+  intent?: string | null;
+  monthlySearchesJson?: string;
 }) {
   const fetchedAt = new Date().toISOString();
 

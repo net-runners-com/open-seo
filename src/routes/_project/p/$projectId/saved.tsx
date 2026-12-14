@@ -31,6 +31,7 @@ import {
   toSavedKeywordSort,
   type SAVED_KEYWORD_PAGE_SIZES,
 } from "@/client/features/saved-keywords/savedKeywordsUtils";
+import { useKeywordImport } from "@/client/features/saved-keywords/useKeywordImport";
 import { useSavedKeywordsExport } from "@/client/features/saved-keywords/useSavedKeywordsExport";
 import { useSavedKeywordsFilters } from "@/client/features/saved-keywords/useSavedKeywordsFilters";
 import { useTagManage } from "@/client/features/saved-keywords/useTagManage";
@@ -211,6 +212,10 @@ function SavedKeywordsPage() {
     },
   });
 
+  const keywordImport = useKeywordImport(projectId, () => {
+    void invalidateSavedKeywords();
+  });
+
   const tagManage = useTagManage(projectId);
   const exporter = useSavedKeywordsExport({
     projectId,
@@ -247,6 +252,8 @@ function SavedKeywordsPage() {
           totalCount={totalCount}
           exporting={exporter.exporting}
           metricsRefreshing={refreshMetricsMutation.isPending}
+          importing={keywordImport.isPending}
+          onImport={(file) => keywordImport.mutate(file)}
           onExportCsv={() => void exporter.exportFilteredCsv()}
           onExportSheets={() => void exporter.exportFilteredSheets()}
           onRefreshMetrics={() => refreshMetricsMutation.mutate()}

@@ -66,6 +66,28 @@ describe("saved keyword service", () => {
     });
   });
 
+  it("leaves the metrics a save does not mention alone", async () => {
+    mocks.saveKeywordsToProject.mockResolvedValue([savedKeywordRow]);
+    const { saveKeywords } = await import("./saved-keywords");
+
+    await saveKeywords({
+      projectId: "project_1",
+      keywords: ["technical seo"],
+      locationCode: 2840,
+      languageCode: "en",
+      metrics: [{ keyword: "technical seo", searchVolume: 90, cpc: null }],
+    });
+
+    expect(mocks.upsertKeywordMetric).toHaveBeenCalledWith(
+      expect.objectContaining({
+        searchVolume: 90,
+        cpc: null,
+        keywordDifficulty: undefined,
+        monthlySearchesJson: undefined,
+      }),
+    );
+  });
+
   it("does not call tag assignment when no tags are provided", async () => {
     mocks.saveKeywordsToProject.mockResolvedValue([savedKeywordRow]);
     const { saveKeywords } = await import("./saved-keywords");

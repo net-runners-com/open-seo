@@ -5,12 +5,15 @@ import {
   Loader2,
   RefreshCw,
   Sheet,
+  Upload,
 } from "lucide-react";
 
 export function SavedKeywordsHeader({
   totalCount,
   exporting,
   metricsRefreshing,
+  importing,
+  onImport,
   onExportCsv,
   onExportSheets,
   onRefreshMetrics,
@@ -18,6 +21,8 @@ export function SavedKeywordsHeader({
   totalCount: number;
   exporting: "csv" | "sheets" | null;
   metricsRefreshing: boolean;
+  importing: boolean;
+  onImport: (file: File) => void;
   onExportCsv: () => void;
   onExportSheets: () => void;
   onRefreshMetrics: () => void;
@@ -35,6 +40,30 @@ export function SavedKeywordsHeader({
       </div>
 
       <div className="flex items-center gap-2">
+        <label
+          className={`btn btn-ghost btn-sm gap-1.5 ${importing ? "btn-disabled" : ""}`}
+          title="Import search volumes from a Google Keyword Planner download"
+        >
+          {importing ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Upload className="size-4" />
+          )}
+          Import CSV
+          <input
+            type="file"
+            accept=".csv,.tsv,.txt"
+            className="sr-only"
+            disabled={importing}
+            onChange={(event) => {
+              const [file] = event.target.files ?? [];
+              // Lets the same file be picked again.
+              event.target.value = "";
+              if (file) onImport(file);
+            }}
+          />
+        </label>
+
         <div className="dropdown dropdown-end">
           <button
             type="button"

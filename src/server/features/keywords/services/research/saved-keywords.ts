@@ -66,12 +66,13 @@ export async function saveKeywords(input: ResolvedSaveKeywordsInput) {
           keyword,
           locationCode: input.locationCode,
           languageCode: input.languageCode,
-          searchVolume: metric.searchVolume ?? null,
-          cpc: metric.cpc ?? null,
-          competition: metric.competition ?? null,
-          keywordDifficulty: metric.keywordDifficulty ?? null,
-          intent: metric.intent ?? null,
-          monthlySearchesJson: JSON.stringify(metric.monthlySearches ?? []),
+          searchVolume: metric.searchVolume,
+          cpc: metric.cpc,
+          competition: metric.competition,
+          keywordDifficulty: metric.keywordDifficulty,
+          intent: metric.intent,
+          monthlySearchesJson:
+            metric.monthlySearches && JSON.stringify(metric.monthlySearches),
         });
       }),
     );
