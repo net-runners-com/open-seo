@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCompetingPageRows,
+  buildFallingRows,
+  buildLowCtrRows,
   buildStrikingDistanceRows,
   previousPeriod,
   sumSearchTotals,
@@ -136,5 +139,58 @@ describe("previousPeriod", () => {
       startDate: "2026-06-09",
       endDate: "2026-06-09",
     });
+  });
+});
+
+const analyticsRow = (
+  keys: string[],
+  clicks: number,
+  impressions: number,
+  position: number,
+) => ({ keys, clicks, impressions, ctr: clicks / impressions, position });
+
+describe("buildLowCtrRows", () => {
+  it("finds queries clicked far less than the site's others at that position", () => {
+    const rows = buildLowCtrRows([
+      analyticsRow(["good", "/a"], 30, 100, 2.8),
+      analyticsRow(["fine", "/b"], 24, 100, 3.1),
+      analyticsRow(["weak", "/c"], 2, 100, 3.2),
+      // Nothing to compare with at this position, so nothing to claim.
+      analyticsRow(["alone", "/d"], 0, 500, 8),
+      analyticsRow(["too few to tell", "/e"], 0, 5, 3),
+    ]);
+    expect(rows.map(({ query }) => query)).toEqual(["weak"]);
+    expect(rows[0].usualCtr).toBeCloseTo(54 / 205);
+  });
+});
+
+describe("buildCompetingPageRows", () => {
+  it("lists a query only when several pages each take a real share of it", () => {
+    const rows = buildCompetingPageRows([
+      analyticsRow(["split", "/a"], 5, 60, 8),
+      analyticsRow(["split", "/b"], 1, 40, 12),
+      analyticsRow(["settled", "/a"], 50, 980, 2),
+      analyticsRow(["settled", "/b"], 0, 20, 40),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].query).toBe("split");
+    expect(rows[0].pages.map((page) => page.page)).toEqual(["/a", "/b"]);
+  });
+});
+
+describe("buildFallingRows", () => {
+  it("counts a query that vanished as fallen to zero", () => {
+    const rows = buildFallingRows(
+      [analyticsRow(["steady"], 19, 100, 3), analyticsRow(["down"], 4, 90, 9)],
+      [
+        analyticsRow(["steady"], 20, 100, 3),
+        analyticsRow(["down"], 10, 100, 4),
+        analyticsRow(["gone"], 30, 200, 2),
+      ],
+    );
+    expect(rows.map((r) => [r.query, r.clicks, r.position])).toEqual([
+      ["gone", 0, null],
+      ["down", 4, 9],
+    ]);
   });
 });

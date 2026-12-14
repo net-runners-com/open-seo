@@ -61,3 +61,15 @@ export const searchPerformanceTableExportInputSchema = z.object({
   ...searchPerformanceFilterShape,
   dimension: z.enum(SEARCH_PERFORMANCE_TABLE_DIMENSIONS),
 });
+
+export const listSitemapPagesInputSchema = z.object({
+  projectId: z.string().min(1),
+});
+
+/** Small batches, so progress shows while Google answers one page at a time. */
+export const INSPECTION_BATCH_SIZE = 5;
+
+export const inspectPagesInputSchema = z.object({
+  projectId: z.string().min(1),
+  urls: z.array(z.url()).min(1).max(INSPECTION_BATCH_SIZE),
+});

@@ -11,6 +11,12 @@ import { toast } from "sonner";
 import { TableExportMenu } from "@/client/components/table/TableBulkActionBar";
 import { TablePagination } from "@/client/components/table/TablePagination";
 import { SearchConsoleConnectionCard } from "@/client/features/gsc/SearchConsoleConnectionCard";
+import { IndexStatusPanel } from "@/client/features/search-performance/IndexStatusPanel";
+import {
+  CompetingPagesTable,
+  FallingTable,
+  LowCtrTable,
+} from "@/client/features/search-performance/OpportunityTables";
 import { SearchPerformanceLoadingState } from "@/client/features/search-performance/SearchPerformanceLoadingState";
 import {
   DimensionTable,
@@ -226,12 +232,27 @@ export function SearchPerformancePage({ projectId }: { projectId: string }) {
           <>
             <TotalsCards report={report} />
             <div className="overflow-hidden rounded-xl border border-base-300 bg-base-100">
-              <div className="flex flex-col gap-3 border-b border-base-300 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-                <div role="tablist" className="tabs tabs-border w-fit">
+              <div className="flex flex-col gap-3 border-b border-base-300 px-4 py-3">
+                <div role="tablist" className="tabs tabs-border w-full">
                   <TabButton
                     active={tab === "striking"}
                     onClick={() => setTab("striking")}
                     label={`Striking distance (${report.strikingDistance.length})`}
+                  />
+                  <TabButton
+                    active={tab === "lowCtr"}
+                    onClick={() => setTab("lowCtr")}
+                    label={`Low CTR (${report.lowCtr.length})`}
+                  />
+                  <TabButton
+                    active={tab === "competing"}
+                    onClick={() => setTab("competing")}
+                    label={`Competing pages (${report.competingPages.length})`}
+                  />
+                  <TabButton
+                    active={tab === "falling"}
+                    onClick={() => setTab("falling")}
+                    label={`Falling (${report.falling.length})`}
                   />
                   <TabButton
                     active={tab === "queries"}
@@ -243,8 +264,17 @@ export function SearchPerformancePage({ projectId }: { projectId: string }) {
                     onClick={() => setTab("pages")}
                     label="Pages"
                   />
+                  <TabButton
+                    active={tab === "indexing"}
+                    onClick={() => setTab("indexing")}
+                    label="Indexing"
+                  />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  // Index status does not depend on a period or a device.
+                  hidden={tab === "indexing"}
+                >
                   {reportQuery.isFetching && !reportQuery.isPending ? (
                     <Loader2 className="size-4 animate-spin text-base-content/40" />
                   ) : null}
@@ -294,21 +324,23 @@ export function SearchPerformancePage({ projectId }: { projectId: string }) {
                       </option>
                     ))}
                   </select>
-                  <TableExportMenu
-                    buttonClassName="btn btn-ghost btn-sm gap-1"
-                    actions={[
-                      {
-                        label: "Export to Sheets",
-                        icon: <Sheet className="size-4" />,
-                        onClick: () => void handleExport("sheets"),
-                      },
-                      {
-                        label: "Download CSV",
-                        icon: <Download className="size-4" />,
-                        onClick: () => void handleExport("csv"),
-                      },
-                    ]}
-                  />
+                  {tab === "striking" || isTableTab ? (
+                    <TableExportMenu
+                      buttonClassName="btn btn-ghost btn-sm gap-1"
+                      actions={[
+                        {
+                          label: "Export to Sheets",
+                          icon: <Sheet className="size-4" />,
+                          onClick: () => void handleExport("sheets"),
+                        },
+                        {
+                          label: "Download CSV",
+                          icon: <Download className="size-4" />,
+                          onClick: () => void handleExport("csv"),
+                        },
+                      ]}
+                    />
+                  ) : null}
                 </div>
               </div>
 
@@ -317,6 +349,14 @@ export function SearchPerformancePage({ projectId }: { projectId: string }) {
                   projectId={projectId}
                   rows={report.strikingDistance}
                 />
+              ) : tab === "lowCtr" ? (
+                <LowCtrTable rows={report.lowCtr} />
+              ) : tab === "competing" ? (
+                <CompetingPagesTable rows={report.competingPages} />
+              ) : tab === "falling" ? (
+                <FallingTable rows={report.falling} range={report.range} />
+              ) : tab === "indexing" ? (
+                <IndexStatusPanel projectId={projectId} />
               ) : tableQuery.isPending ? (
                 <div className="flex items-center gap-2 p-8 text-sm text-base-content/60">
                   <Loader2 className="size-4 animate-spin" /> Loading…

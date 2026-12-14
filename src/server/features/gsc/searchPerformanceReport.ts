@@ -143,3 +143,129 @@ export function previousPeriod(
 function formatUtcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
+
+const OPPORTUNITY_ROW_LIMIT = 100;
+/** Fewer impressions than this and one click swings the rate. */
+const MIN_IMPRESSIONS = 20;
+
+type LowCtrRow = StrikingDistanceRow & {
+  ctr: number;
+  /** What the site's other queries get at the same position. */
+  usualCtr: number;
+};
+
+/**
+ * First-page results clicked less than half as often as the site's own other
+ * results at that position: the ranking is there, the title is not doing its
+ * job. Compared with the site itself, because no public CTR curve fits all.
+ */
+export function buildLowCtrRows(rows: GscSearchAnalyticsRow[]): LowCtrRow[] {
+  const ranked = rows.flatMap((row) => {
+    const [query, page] = row.keys ?? [];
+    return query && page && Math.round(row.position) <= 10
+      ? [{ ...row, query, page, place: Math.round(row.position) }]
+      : [];
+  });
+  const byPlace = new Map<number, { clicks: number; impressions: number }>();
+  for (const { place, clicks, impressions } of ranked) {
+    const sum = byPlace.get(place) ?? { clicks: 0, impressions: 0 };
+    sum.clicks += clicks;
+    sum.impressions += impressions;
+    byPlace.set(place, sum);
+  }
+
+  const low = ranked.flatMap((row) => {
+    const sum = byPlace.get(row.place);
+    const othersSeen = (sum?.impressions ?? 0) - row.impressions;
+    if (row.impressions < MIN_IMPRESSIONS || othersSeen < MIN_IMPRESSIONS) {
+      return [];
+    }
+    const usualCtr = ((sum?.clicks ?? 0) - row.clicks) / othersSeen;
+    if (row.ctr >= usualCtr / 2) return [];
+    const { query, page, clicks, impressions, ctr, position } = row;
+    return [{ query, page, clicks, impressions, ctr, position, usualCtr }];
+  });
+  return sort(low, (a, b) => missedClicks(b) - missedClicks(a)).slice(
+    0,
+    OPPORTUNITY_ROW_LIMIT,
+  );
+}
+
+const missedClicks = (row: LowCtrRow) =>
+  row.impressions * (row.usualCtr - row.ctr);
+
+type CompetingPageRow = {
+  query: string;
+  impressions: number;
+  pages: Array<Omit<StrikingDistanceRow, "query">>;
+};
+
+/** Queries Google answers with several of the site's pages, splitting them. */
+export function buildCompetingPageRows(
+  rows: GscSearchAnalyticsRow[],
+): CompetingPageRow[] {
+  const byQuery = new Map<string, CompetingPageRow>();
+  for (const { keys, clicks, impressions, position } of rows) {
+    const [query, page] = keys ?? [];
+    if (!query || !page) continue;
+    const row = byQuery.get(query) ?? { query, impressions: 0, pages: [] };
+    row.impressions += impressions;
+    row.pages.push({ page, clicks, impressions, position });
+    byQuery.set(query, row);
+  }
+  const split = Array.from(byQuery.values(), (row) => ({
+    ...row,
+    // A page shown now and then is not competing.
+    pages: sort(
+      row.pages.filter((page) => page.impressions >= row.impressions / 10),
+      (a, b) => b.impressions - a.impressions,
+    ),
+  })).filter(
+    (row) => row.pages.length > 1 && row.impressions >= MIN_IMPRESSIONS,
+  );
+  return sort(split, (a, b) => b.impressions - a.impressions).slice(
+    0,
+    OPPORTUNITY_ROW_LIMIT,
+  );
+}
+
+type FallingRow = {
+  query: string;
+  clicks: number;
+  previousClicks: number;
+  /** Null when the query brought no impressions this period. */
+  position: number | null;
+  previousPosition: number;
+};
+
+const FALLING_MIN_PREVIOUS_CLICKS = 5;
+
+/** Queries that lost at least a third of their clicks, biggest loss first. */
+export function buildFallingRows(
+  current: GscSearchAnalyticsRow[],
+  previous: GscSearchAnalyticsRow[],
+): FallingRow[] {
+  const now = new Map(current.map((row) => [row.keys?.[0], row]));
+  const falling = previous.flatMap((before) => {
+    const query = before.keys?.[0];
+    if (!query || before.clicks < FALLING_MIN_PREVIOUS_CLICKS) return [];
+    const after = now.get(query);
+    const clicks = after?.clicks ?? 0;
+    if (clicks > (before.clicks * 2) / 3) return [];
+    return [
+      {
+        query,
+        clicks,
+        previousClicks: before.clicks,
+        position: after?.position ?? null,
+        previousPosition: before.position,
+      },
+    ];
+  });
+  return sort(falling, (a, b) => lostClicks(b) - lostClicks(a)).slice(
+    0,
+    OPPORTUNITY_ROW_LIMIT,
+  );
+}
+
+const lostClicks = (row: FallingRow) => row.previousClicks - row.clicks;

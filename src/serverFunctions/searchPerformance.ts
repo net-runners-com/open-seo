@@ -9,6 +9,13 @@ import {
   type GscPerformanceFilter,
 } from "@/server/features/gsc/searchAnalytics";
 import {
+  inspectPages,
+  listSitemapPages,
+} from "@/server/features/gsc/indexStatus";
+import {
+  buildCompetingPageRows,
+  buildFallingRows,
+  buildLowCtrRows,
   buildStrikingDistanceRows,
   previousPeriod,
   sumSearchTotals,
@@ -16,6 +23,8 @@ import {
 } from "@/server/features/gsc/searchPerformanceReport";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
+  inspectPagesInputSchema,
+  listSitemapPagesInputSchema,
   searchPerformanceInputSchema,
   searchPerformanceTableExportInputSchema,
   searchPerformanceTableInputSchema,
@@ -74,7 +83,14 @@ export const getSearchPerformanceReport = createServerFn({ method: "POST" })
     const { deviceFilters, filters } = buildGscFilters(data);
 
     try {
-      const [current, previous, queryPages, countries] = await Promise.all([
+      const [
+        current,
+        previous,
+        queryPages,
+        countries,
+        queries,
+        previousQueries,
+      ] = await Promise.all([
         GscService.getPerformance({
           projectId,
           startDate,
@@ -107,6 +123,22 @@ export const getSearchPerformanceReport = createServerFn({ method: "POST" })
           filters: deviceFilters,
           rowLimit: COUNTRY_ROW_LIMIT,
         }),
+        GscService.getPerformance({
+          projectId,
+          startDate,
+          endDate,
+          dimensions: ["query"],
+          filters,
+          rowLimit: EXPORT_ROW_LIMIT,
+        }),
+        GscService.getPerformance({
+          projectId,
+          startDate: prev.startDate,
+          endDate: prev.endDate,
+          dimensions: ["query"],
+          filters,
+          rowLimit: EXPORT_ROW_LIMIT,
+        }),
       ]);
 
       return {
@@ -120,6 +152,9 @@ export const getSearchPerformanceReport = createServerFn({ method: "POST" })
         totals: sumSearchTotals(current.rows),
         prevTotals: sumSearchTotals(previous.rows),
         strikingDistance: buildStrikingDistanceRows(queryPages.rows),
+        lowCtr: buildLowCtrRows(queryPages.rows),
+        competingPages: buildCompetingPageRows(queryPages.rows),
+        falling: buildFallingRows(queries.rows, previousQueries.rows),
         countries: toDimensionRows(countries.rows),
       };
     } catch (error) {
@@ -204,3 +239,14 @@ export const exportSearchPerformanceTable = createServerFn({ method: "POST" })
       rows: toDimensionRows(result.rows),
     };
   });
+
+export const getSitemapPages = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(listSitemapPagesInputSchema)
+  .handler(({ context }) => listSitemapPages(context.projectId));
+
+/** Asks Google whether pages are indexed. About a second per page. */
+export const inspectSitePages = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(inspectPagesInputSchema)
+  .handler(({ data, context }) => inspectPages(context.projectId, data.urls));
