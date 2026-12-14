@@ -83,6 +83,11 @@ vi.mock("@/server/features/rank-tracking/services/RunnerJobService", () => ({
     reconcileRunnerJobs: mocks.reconcileRunnerJobs,
   },
 }));
+vi.mock("@/server/features/rank-tracking/services/GscRankService", () => ({
+  GscRankService: { startGscRun: vi.fn() },
+}));
+
+import { runScheduledRankChecks } from "./scheduledRankChecks";
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double for the workflow binding
 const testEnv = { RANK_CHECK_WORKFLOW: {} } as unknown as Env;
@@ -107,13 +112,11 @@ function dueConfig(overrides: Partial<DueConfigRow> = {}): DueConfigRow {
 }
 
 async function runTick() {
-  const { runScheduledRankChecks } = await import("./scheduledRankChecks");
   await runScheduledRankChecks(testEnv);
 }
 
 describe("runScheduledRankChecks", () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.resetAllMocks();
     mocks.isHostedServerAuthMode.mockResolvedValue(true);
     mocks.customerHasPaidPlan.mockResolvedValue(true);
@@ -399,7 +402,6 @@ describe("runScheduledRankChecks", () => {
 
 describe("runScheduledRankChecks runner provider", () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.resetAllMocks();
     mocks.isHostedServerAuthMode.mockResolvedValue(true);
     mocks.customerHasPaidPlan.mockResolvedValue(true);
@@ -435,7 +437,6 @@ describe("runScheduledRankChecks runner provider", () => {
 
 describe("runScheduledRankChecks budget isolation for runner configs", () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.resetAllMocks();
     mocks.isHostedServerAuthMode.mockResolvedValue(true);
     mocks.customerHasPaidPlan.mockResolvedValue(true);
