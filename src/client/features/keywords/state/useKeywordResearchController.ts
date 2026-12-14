@@ -183,6 +183,7 @@ export function useKeywordResearchController(
     filters: filterValues,
     sortField: input.sortField,
     sortDir: input.sortDir,
+    firstIfContains: lastResultSource === "bing" ? searchedKeyword : undefined,
   });
 
   const { showApproximateMatchNotice, overviewKeyword } =

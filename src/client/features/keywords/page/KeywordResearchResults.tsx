@@ -14,6 +14,8 @@ export function KeywordResearchResults({ controller }: Props) {
           Volume is how often Bing showed results for each keyword in 30 days.
           Google&apos;s numbers are much larger, so use these to compare
           keywords, not to estimate traffic. Saving a keyword leaves them out.
+          Keywords that contain yours come first; the rest are whatever else the
+          same people searched for.
         </p>
       ) : null}
       <KeywordResearchDesktopResults controller={controller} />

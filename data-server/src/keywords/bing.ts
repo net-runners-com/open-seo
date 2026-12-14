@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { RequestError } from "../backlinks/filters.ts";
 
-const API = "https://ssl.bing.com/webmaster/api.svc/json/GetRelatedKeywords";
+const API = "https://ssl.bing.com/webmaster/api.svc/json";
 const TIMEOUT_MS = 20_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Bing's counts arrive a few days late. */
@@ -16,8 +16,12 @@ const taskSchema = z.object({
   language: z.string().min(2),
   limit: z.number().int().min(1).max(1000).default(500),
 });
-const answerSchema = z.object({
+const relatedSchema = z.object({
   d: z.array(z.object({ Query: z.string(), Impressions: z.number() })),
+});
+/** Query is null when Bing never saw the keyword. */
+const ownSchema = z.object({
+  d: z.object({ Query: z.string().nullable(), Impressions: z.number() }),
 });
 const refusalSchema = z.object({ Message: z.string() });
 
@@ -27,7 +31,11 @@ export type KeywordSearch = (task: unknown) => Promise<{
   items: { keyword: string; impressions: number }[];
 }>;
 
-/** Related searches and how often Bing saw them, from Bing Webmaster Tools. */
+/**
+ * A keyword and its related searches, with how often Bing saw them, from Bing
+ * Webmaster Tools. Bing also relates whatever the same people searched for, so
+ * searches that contain the keyword come first.
+ */
 export function createKeywordSearch(
   apiKey: string | undefined,
   request: (url: URL) => Promise<Response> = (url) =>
@@ -42,8 +50,7 @@ export function createKeywordSearch(
     }
     const until = dayBefore(LAG_DAYS);
     const since = dayBefore(LAG_DAYS + PERIOD_DAYS);
-    const url = new URL(API);
-    url.search = new URLSearchParams({
+    const query = new URLSearchParams({
       q: keyword,
       country: country.toLowerCase(),
       language: language.includes("-")
@@ -52,30 +59,53 @@ export function createKeywordSearch(
       startDate: since,
       endDate: until,
       apikey: apiKey,
-    }).toString();
+    });
 
     // The key is in the address, so no raw error may leave this function.
-    const response = await request(url).catch(() => null);
-    const body: unknown = await response?.json().catch(() => null);
-    const answer = answerSchema.safeParse(body);
-    if (!response?.ok || !answer.success) {
+    const ask = async <T>(method: string, schema: z.ZodType<T>): Promise<T> => {
+      const response = await request(
+        new URL(`${API}/${method}?${query}`),
+      ).catch(() => null);
+      const body: unknown = await response?.json().catch(() => null);
+      const answer = schema.safeParse(body);
+      if (response?.ok && answer.success) return answer.data;
       const refusal = refusalSchema.safeParse(body);
       throw new RequestError(
         refusal.success
           ? `Bing refused: ${refusal.data.Message.replaceAll(apiKey, "***")}`
           : `Bing did not answer${response ? ` (HTTP ${response.status})` : ""}. Try again later.`,
       );
-    }
+    };
+    const [own, related] = await Promise.all([
+      ask("GetKeyword", ownSchema),
+      ask("GetRelatedKeywords", relatedSchema),
+    ]);
+
+    const words = keyword.toLowerCase().split(/\s+/);
+    const containsKeyword = (query: string) => {
+      const text = query.toLowerCase().replace(/\s/g, "");
+      return words.every((word) => text.includes(word));
+    };
+    const found = related.d
+      .filter(({ Query }) => Query !== own.d.Query)
+      .map(({ Query, Impressions }) => ({
+        keyword: Query,
+        impressions: Impressions,
+      }))
+      .sort(
+        (a, b) =>
+          Number(containsKeyword(b.keyword)) -
+            Number(containsKeyword(a.keyword)) || b.impressions - a.impressions,
+      );
     return {
       since,
       until,
-      items: answer.data.d
-        .map(({ Query, Impressions }) => ({
-          keyword: Query,
-          impressions: Impressions,
-        }))
-        .sort((a, b) => b.impressions - a.impressions)
-        .slice(0, limit),
+      items: [
+        ...(own.d.Query
+          ? [{ keyword: own.d.Query, impressions: own.d.Impressions }]
+          : []),
+        ...found,
+      ].slice(0, limit),
     };
   };
 }

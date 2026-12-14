@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { sortBy } from "remeda";
+import { partition, sortBy } from "remeda";
 import { parseTerms } from "@/client/features/keywords/utils";
 import type { KeywordResearchRow } from "@/types/keywords";
 import {
@@ -13,6 +13,8 @@ export function applyKeywordFiltersAndSort(params: {
   filters: KeywordFilterValues;
   sortField: SortField;
   sortDir: SortDir;
+  /** Lists rows that contain this keyword before the others. */
+  firstIfContains?: string;
 }): KeywordResearchRow[] {
   const includeTerms = parseTerms(params.filters.include);
   const excludeTerms = parseTerms(params.filters.exclude);
@@ -51,23 +53,35 @@ export function applyKeywordFiltersAndSort(params: {
     return true;
   });
 
-  if (params.sortField === "keyword") {
-    return sortBy(filtered, [(row) => row.keyword, params.sortDir]);
+  const sorted = sortRows(filtered, params.sortField, params.sortDir);
+  if (!params.firstIfContains) return sorted;
+  const words = params.firstIfContains.toLowerCase().split(/\s+/);
+  const [containing, others] = partition(sorted, (row) => {
+    const text = row.keyword.toLowerCase().replace(/\s/g, "");
+    return words.every((word) => text.includes(word));
+  });
+  return [...containing, ...others];
+}
+
+function sortRows(
+  filtered: KeywordResearchRow[],
+  sortField: SortField,
+  sortDir: SortDir,
+): KeywordResearchRow[] {
+  if (sortField === "keyword") {
+    return sortBy(filtered, [(row) => row.keyword, sortDir]);
   }
-  if (params.sortField === "searchVolume") {
-    return sortBy(filtered, [(row) => row.searchVolume ?? -1, params.sortDir]);
+  if (sortField === "searchVolume") {
+    return sortBy(filtered, [(row) => row.searchVolume ?? -1, sortDir]);
   }
-  if (params.sortField === "cpc") {
-    return sortBy(filtered, [(row) => row.cpc ?? -1, params.sortDir]);
+  if (sortField === "cpc") {
+    return sortBy(filtered, [(row) => row.cpc ?? -1, sortDir]);
   }
-  if (params.sortField === "competition") {
-    return sortBy(filtered, [(row) => row.competition ?? -1, params.sortDir]);
+  if (sortField === "competition") {
+    return sortBy(filtered, [(row) => row.competition ?? -1, sortDir]);
   }
 
-  return sortBy(filtered, [
-    (row) => row.keywordDifficulty ?? -1,
-    params.sortDir,
-  ]);
+  return sortBy(filtered, [(row) => row.keywordDifficulty ?? -1, sortDir]);
 }
 
 export function useKeywordFiltering(params: {
@@ -75,6 +89,8 @@ export function useKeywordFiltering(params: {
   filters: KeywordFilterValues;
   sortField: SortField;
   sortDir: SortDir;
+  /** Lists rows that contain this keyword before the others. */
+  firstIfContains?: string;
 }) {
   const filteredRows = useMemo(
     () =>
@@ -83,8 +99,15 @@ export function useKeywordFiltering(params: {
         filters: params.filters,
         sortField: params.sortField,
         sortDir: params.sortDir,
+        firstIfContains: params.firstIfContains,
       }),
-    [params.filters, params.rows, params.sortDir, params.sortField],
+    [
+      params.filters,
+      params.firstIfContains,
+      params.rows,
+      params.sortDir,
+      params.sortField,
+    ],
   );
 
   const activeFilterCount = useMemo(

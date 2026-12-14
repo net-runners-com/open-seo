@@ -108,3 +108,27 @@ describe("applyKeywordFiltersAndSort — intent filtering", () => {
     expect(result).toHaveLength(rows.length);
   });
 });
+
+describe("applyKeywordFiltersAndSort with Bing rows", () => {
+  it("keeps searches that contain the keyword above unrelated ones", () => {
+    const bingRows = [
+      { ...makeRow("グーグル", "unknown"), searchVolume: 878684 },
+      { ...makeRow("税理士試験", "unknown"), searchVolume: 5608 },
+      { ...makeRow("東京 税 理士", "unknown"), searchVolume: 9 },
+      { ...makeRow("社労士", "unknown"), searchVolume: 5192 },
+    ];
+    const sorted = applyKeywordFiltersAndSort({
+      rows: bingRows,
+      filters: EMPTY_FILTERS,
+      sortField: "searchVolume",
+      sortDir: "desc",
+      firstIfContains: "税理士",
+    });
+    expect(sorted.map((row) => row.keyword)).toEqual([
+      "税理士試験",
+      "東京 税 理士",
+      "グーグル",
+      "社労士",
+    ]);
+  });
+});

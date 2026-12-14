@@ -51,6 +51,8 @@ still link to you.
 ## Keyword research
 
 Keyword Research lists related searches from Bing Webmaster Tools. It is free.
+Searches that contain your keyword come first. The rest are whatever else the
+same people searched for, so some have nothing to do with it.
 
 1. Sign in to [Bing Webmaster Tools](https://www.bing.com/webmasters), add a site
    you own, and create a key under Settings > API access.
