@@ -172,7 +172,7 @@ export const researchKeywordsTool = {
           return `${header}\n${formatMcpTable(r.rows, RESEARCH_COLUMNS)}`;
         })
         .join("\n\n") +
-      `\n\nResearched ${okCount} of ${results.length} seeds${failCount > 0 ? ` (${failCount} failed)` : ""}. Columns: volume = monthly searches, KD = keyword difficulty (0-100), CPC in USD, competition = paid competition (0-1); "—" = unavailable.`;
+      `\n\nResearched ${okCount} of ${results.length} seeds${failCount > 0 ? ` (${failCount} failed)` : ""}. Columns: volume = monthly searches, KD = keyword difficulty (0-100), CPC in USD, competition = paid competition (0-1); "—" = unavailable.${results.some((r) => r.ok && r.source === "bing") ? " Volume here is Bing impressions over 30 days, far below Google's: compare keywords with it, do not estimate Google traffic." : ""}`;
 
     return mcpResponse({
       text,

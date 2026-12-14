@@ -36,6 +36,10 @@ const linkChangesSchema = z
   })
   .nullable();
 
+const relatedSearchesSchema = z.object({
+  items: z.array(z.object({ keyword: z.string(), impressions: z.number() })),
+});
+
 /** True when DATAFORSEO_BASE_URL points at our own data-server/. */
 export async function usesLocalData(): Promise<boolean> {
   return Boolean(await getOptionalEnvValue("DATAFORSEO_BASE_URL"));
@@ -69,6 +73,19 @@ export async function getLocalLinkChanges(domain: string) {
   const query = new URLSearchParams({ target: domain });
   return linkChangesSchema.parse(
     await dataforseoGet(`/local/changes?${query}`),
+  );
+}
+
+/** Searches related to a keyword, counted by Bing over 30 days. */
+export async function searchLocalKeywords(task: {
+  keyword: string;
+  country: string;
+  language: string;
+  limit: number;
+}) {
+  await assertLocalData();
+  return relatedSearchesSchema.parse(
+    await dataforseoPost("/local/keywords", [task]),
   );
 }
 

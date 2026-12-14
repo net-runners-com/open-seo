@@ -11,7 +11,14 @@ import { KeywordResearchRepository } from "@/server/features/keywords/repositori
 import type { KeywordResearchRow } from "@/types/keywords";
 import type { ResolvedResearchKeywordsInput } from "@/types/schemas/keywords";
 import { z } from "zod";
-import { getKeywordDataProvider } from "@/shared/keyword-locations";
+import {
+  searchLocalKeywords,
+  usesLocalData,
+} from "@/server/lib/dataforseo/local-status";
+import {
+  getIsoCountryCode,
+  getKeywordDataProvider,
+} from "@/shared/keyword-locations";
 import { type EnrichedKeyword, normalizeKeyword } from "./helpers";
 import {
   fetchGoogleAdsResearchRows,
@@ -209,6 +216,44 @@ async function fetchGoogleAdsRows(
   };
 }
 
+/** Bing's counts are not Google's, so they are never stored as a volume. */
+async function fetchBingRows(
+  input: ResolvedResearchKeywordsInput,
+  seedKeyword: string,
+): Promise<ResearchResult> {
+  const { items } = await searchLocalKeywords({
+    keyword: seedKeyword,
+    country: getIsoCountryCode(input.locationCode),
+    language: input.languageCode,
+    limit: input.resultLimit,
+  });
+  const rows = items.map(({ keyword, impressions }) => ({
+    keyword: normalizeKeyword(keyword),
+    searchVolume: impressions,
+    trend: [],
+    cpc: null,
+    competition: null,
+    keywordDifficulty: null,
+    intent: "unknown" as const,
+  }));
+  return {
+    rows,
+    source: "bing",
+    usedFallback: false,
+    diagnostics: {
+      requestedMode: "auto",
+      threshold: MIN_NON_SEED_FOR_AUTO,
+      sourceAttempts: [
+        {
+          source: "bing",
+          rowCount: rows.length,
+          nonSeedCount: countNonSeedKeywords(rows, seedKeyword),
+        },
+      ],
+    },
+  };
+}
+
 async function fetchManualRows(
   mode: Exclude<KeywordMode, "auto">,
   input: ResolvedResearchKeywordsInput,
@@ -299,6 +344,8 @@ export async function research(
   }
 
   const seedKeyword = uniqueKeywords[0];
+  if (await usesLocalData()) return fetchBingRows(input, seedKeyword);
+
   const provider = getKeywordDataProvider(input.locationCode);
   // Labs source modes and clickstream refinement don't exist for
   // Google-Ads-served countries; collapse both so equivalent requests share

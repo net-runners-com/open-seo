@@ -7,8 +7,11 @@ export const RESULT_LIMITS: ResultLimit[] = [150, 300, 500];
 
 export type KeywordSource = "related" | "suggestions" | "ideas";
 export type KeywordMode = "auto" | KeywordSource;
-/** Actual result source; google_ads serves countries Labs doesn't cover. */
-export type ResearchSource = KeywordSource | "google_ads";
+/**
+ * Actual result source; google_ads serves countries Labs doesn't cover, bing
+ * everything when OpenSEO runs on local data.
+ */
+export type ResearchSource = KeywordSource | "google_ads" | "bing";
 
 export type KeywordFilterValues = {
   include: string;

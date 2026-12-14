@@ -8,6 +8,7 @@ import type { SaveKeywordsInput } from "@/types/schemas/keywords";
 import type { SortDir, SortField } from "@/client/features/keywords/components";
 import type {
   KeywordMode,
+  ResearchSource,
   ResultLimit,
 } from "@/client/features/keywords/keywordResearchTypes";
 import type { KeywordResearchControllerInput } from "./useKeywordResearchController";
@@ -37,6 +38,7 @@ type SaveExportActionParams = {
   rows: KeywordResearchRow[];
   filteredRows: KeywordResearchRow[];
   input: KeywordResearchControllerInput;
+  resultSource: ResearchSource | null;
   saveKeywordsMutate: (
     variables: SaveKeywordsInput,
     options: {
@@ -96,6 +98,7 @@ export function useSaveAndExportActions(params: SaveExportActionParams) {
     rows,
     filteredRows,
     input,
+    resultSource,
     saveKeywordsMutate,
     setShowSaveDialog,
   } = params;
@@ -109,17 +112,21 @@ export function useSaveAndExportActions(params: SaveExportActionParams) {
   };
 
   const confirmSave = () => {
-    const metrics = rows
-      .filter((row) => selectedRows.has(row.keyword))
-      .map((row) => ({
-        keyword: row.keyword,
-        searchVolume: row.searchVolume,
-        cpc: row.cpc,
-        competition: row.competition,
-        keywordDifficulty: row.keywordDifficulty,
-        intent: row.intent,
-        monthlySearches: row.trend,
-      }));
+    // Saved volumes are Google's; Bing's counts would replace imported ones.
+    const metrics =
+      resultSource === "bing"
+        ? undefined
+        : rows
+            .filter((row) => selectedRows.has(row.keyword))
+            .map((row) => ({
+              keyword: row.keyword,
+              searchVolume: row.searchVolume,
+              cpc: row.cpc,
+              competition: row.competition,
+              keywordDifficulty: row.keywordDifficulty,
+              intent: row.intent,
+              monthlySearches: row.trend,
+            }));
 
     saveKeywordsMutate(
       {

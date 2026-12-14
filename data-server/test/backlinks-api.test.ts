@@ -8,6 +8,7 @@ import { createCrawler } from "../src/crawl/crawler.ts";
 import { startCrawl } from "../src/crawl/endpoints.ts";
 import type { Fetcher } from "../src/crawl/fetcher.ts";
 import { openStore } from "../src/crawl/store.ts";
+import { createKeywordSearch } from "../src/keywords/bing.ts";
 import { createLighthouse } from "../src/lighthouse/lighthouse.ts";
 import { createHandler } from "../src/server.ts";
 import { DOMAINS, writeRelease } from "./graph-fixture.ts";
@@ -42,6 +43,7 @@ before(async () => {
       store,
       crawler,
       lighthouse: createLighthouse(),
+      searchKeywords: createKeywordSearch(undefined),
       token: TOKEN,
     }),
   );

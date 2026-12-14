@@ -221,6 +221,7 @@ export function useKeywordResearchController(
       rows,
       filteredRows,
       input,
+      resultSource: lastResultSource,
       saveKeywordsMutate: saveMutation.mutate,
       setShowSaveDialog: uiState.setShowSaveDialog,
     });

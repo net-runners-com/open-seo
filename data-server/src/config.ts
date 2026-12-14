@@ -13,6 +13,8 @@ const configSchema = z.object({
   GRAPH_DIR: z.string().min(1),
   /** An older release, to tell which referring domains are new or gone. */
   PREVIOUS_GRAPH_DIR: optionalText,
+  /** Free, from Bing Webmaster Tools. Keyword research needs it. */
+  BING_WEBMASTER_API_KEY: optionalText,
   /** SQLite file that keeps the links found by crawling. */
   LINKS_DB: z.string().min(1).default("data/links.sqlite"),
 });

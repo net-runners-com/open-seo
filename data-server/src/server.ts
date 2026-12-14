@@ -6,6 +6,7 @@ import { BACKLINK_ENDPOINTS, type Sources } from "./backlinks/endpoints.ts";
 import { RequestError } from "./backlinks/filters.ts";
 import { crawlProgress, startCrawl } from "./crawl/endpoints.ts";
 import type { DomainGraph } from "./graph/domain-graph.ts";
+import type { KeywordSearch } from "./keywords/bing.ts";
 import type { Lighthouse } from "./lighthouse/lighthouse.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -17,6 +18,7 @@ type Options = Sources & {
   /** An earlier release to compare with. */
   previous: DomainGraph | null;
   lighthouse: Lighthouse;
+  searchKeywords: KeywordSearch;
 };
 type Reply = { status: number; body: unknown };
 
@@ -65,6 +67,9 @@ async function handle(
   }
   if (path === "/local/crawl") {
     return answerLocal(() => startCrawl(sources, parseTask(body)));
+  }
+  if (path === "/local/keywords") {
+    return answerLocal(() => sources.searchKeywords(parseTask(body)));
   }
   return { status: 200, body: envelope(await runTask(path, body, sources)) };
 }

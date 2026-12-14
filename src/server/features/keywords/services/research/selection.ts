@@ -5,8 +5,9 @@ export type KeywordMode = "auto" | KeywordSource;
 /**
  * Where research rows actually came from. "google_ads" is not requestable as
  * a mode; it's the automatic source for countries Labs doesn't support.
+ * "bing" is the only one the local data server has.
  */
-export type ResearchSource = KeywordSource | "google_ads";
+export type ResearchSource = KeywordSource | "google_ads" | "bing";
 
 export const AUTO_KEYWORD_SOURCES: KeywordSource[] = [
   "related",

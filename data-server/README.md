@@ -48,8 +48,19 @@ only one of the two has. Download and index it as above, then set
 release. Each release misses pages, so a domain that is gone from the list may
 still link to you.
 
+## Keyword research
+
+Keyword Research lists related searches from Bing Webmaster Tools. It is free.
+
+1. Sign in to [Bing Webmaster Tools](https://www.bing.com/webmasters), add a site
+   you own, and create a key under Settings > API access.
+2. Set `BING_WEBMASTER_API_KEY` in `.env`, then restart this server.
+
 ## What the numbers mean
 
+- **Keyword volume** is how often Bing showed results for a keyword in 30 days.
+  Google's numbers are much larger. Use Bing's to compare keywords, not to
+  estimate traffic. OpenSEO does not save them as a keyword's volume.
 - **Referring domains** come from one Common Crawl release, so they are weeks to
   months old and only include pages it crawled. Subdomains count as their parent.
 - **Rank** is our estimate: 0 to 100 on a log scale of referring domains.

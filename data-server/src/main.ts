@@ -7,6 +7,7 @@ import { createCrawler } from "./crawl/crawler.ts";
 import { createFetcher } from "./crawl/fetcher.ts";
 import { openStore } from "./crawl/store.ts";
 import { openDomainGraph } from "./graph/domain-graph.ts";
+import { createKeywordSearch } from "./keywords/bing.ts";
 import { createLighthouse } from "./lighthouse/lighthouse.ts";
 import { createHandler } from "./server.ts";
 
@@ -32,6 +33,7 @@ server.on(
     store,
     crawler,
     lighthouse: createLighthouse(),
+    searchKeywords: createKeywordSearch(config.BING_WEBMASTER_API_KEY),
     token: config.LOCAL_API_TOKEN,
   }),
 );
