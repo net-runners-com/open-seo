@@ -38,6 +38,7 @@ before(async () => {
   server = createServer(
     createHandler({
       graph,
+      previous: null,
       store,
       crawler,
       lighthouse: createLighthouse(),

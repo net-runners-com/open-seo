@@ -12,6 +12,9 @@ import { createHandler } from "./server.ts";
 
 const config = loadConfig();
 const graph = openDomainGraph(resolve(config.GRAPH_DIR));
+const previous = config.PREVIOUS_GRAPH_DIR
+  ? openDomainGraph(resolve(config.PREVIOUS_GRAPH_DIR))
+  : null;
 
 // Take the port first: a second copy must stop before it touches the queue.
 const server = createServer().listen(config.PORT, "127.0.0.1");
@@ -25,6 +28,7 @@ server.on(
   "request",
   createHandler({
     graph,
+    previous,
     store,
     crawler,
     lighthouse: createLighthouse(),

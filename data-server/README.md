@@ -2,7 +2,8 @@
 
 Answers the DataForSEO calls OpenSEO makes, from data kept on this machine.
 Today it covers backlinks: which domains link to a site and, once you have it
-look for them, the linking pages.
+look for them, the linking pages. It also runs Lighthouse for Site Audit, with
+the Google Chrome installed here.
 Everything else returns an error that says it is not available yet.
 
 Needs Node 24 and about 10 GB of disk.
@@ -38,6 +39,14 @@ has one, and the sitemap, so it misses pages that none of those lead to.
 The crawler names itself (`OpenSEO-LocalCrawler`), obeys `robots.txt`, makes at
 most one request a second and 30 in total per site, and leaves when a site
 refuses it. Known links are checked again when you view them, once a day at most.
+
+## New and lost domains
+
+With a second, older release, the Backlinks page lists the referring domains that
+only one of the two has. Download and index it as above, then set
+`PREVIOUS_GRAPH_DIR`. Choose one that shares no crawl months with the current
+release. Each release misses pages, so a domain that is gone from the list may
+still link to you.
 
 ## What the numbers mean
 

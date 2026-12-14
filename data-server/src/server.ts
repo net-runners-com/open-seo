@@ -1,16 +1,23 @@
 import { timingSafeEqual } from "node:crypto";
 import type * as http from "node:http";
 import { z } from "zod";
+import { linkChanges } from "./backlinks/changes.ts";
 import { BACKLINK_ENDPOINTS, type Sources } from "./backlinks/endpoints.ts";
 import { RequestError } from "./backlinks/filters.ts";
 import { crawlProgress, startCrawl } from "./crawl/endpoints.ts";
+import type { DomainGraph } from "./graph/domain-graph.ts";
 import type { Lighthouse } from "./lighthouse/lighthouse.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
 /** Not a DataForSEO code: OpenSEO shows the message to the user as is. */
 const CANNOT_ANSWER = 59000;
 
-type Options = Sources & { token: string; lighthouse: Lighthouse };
+type Options = Sources & {
+  token: string;
+  /** An earlier release to compare with. */
+  previous: DomainGraph | null;
+  lighthouse: Lighthouse;
+};
 type Reply = { status: number; body: unknown };
 
 export function createHandler(options: Options): http.RequestListener {
@@ -47,6 +54,10 @@ async function handle(
   if (request.method === "GET" && path === "/local/crawl") {
     const target = url.searchParams.get("target");
     return answerLocal(() => crawlProgress(sources, { target }));
+  }
+  if (request.method === "GET" && path === "/local/changes") {
+    const target = url.searchParams.get("target");
+    return answerLocal(() => linkChanges(sources, { target }));
   }
   const body = await readBody(request);
   if (body === null) {

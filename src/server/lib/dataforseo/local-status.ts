@@ -21,6 +21,21 @@ const crawlSchema = z.object({
   remaining: z.number(),
 });
 
+const changedDomainsSchema = z
+  .object({
+    total: z.number(),
+    items: z.array(z.object({ domain: z.string(), rank: z.number() })),
+  })
+  .nullable();
+const linkChangesSchema = z
+  .object({
+    since: z.string(),
+    until: z.string(),
+    gained: changedDomainsSchema,
+    lost: changedDomainsSchema,
+  })
+  .nullable();
+
 /** True when DATAFORSEO_BASE_URL points at our own data-server/. */
 export async function usesLocalData(): Promise<boolean> {
   return Boolean(await getOptionalEnvValue("DATAFORSEO_BASE_URL"));
@@ -46,6 +61,15 @@ export async function getLocalCrawl(domain: string) {
   await assertLocalData();
   const query = new URLSearchParams({ target: domain });
   return crawlSchema.parse(await dataforseoGet(`/local/crawl?${query}`));
+}
+
+/** Null until the data server has an earlier release to compare with. */
+export async function getLocalLinkChanges(domain: string) {
+  await assertLocalData();
+  const query = new URLSearchParams({ target: domain });
+  return linkChangesSchema.parse(
+    await dataforseoGet(`/local/changes?${query}`),
+  );
 }
 
 /** Visits the next batch of referring sites from this machine. */
