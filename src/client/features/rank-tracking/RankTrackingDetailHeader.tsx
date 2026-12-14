@@ -57,9 +57,11 @@ export function RankTrackingDetailHeader({
               &middot; Last: {new Date(run.lastCheckedAt).toLocaleDateString()}
             </>
           )}
-          {costEstimate && costEstimate.keywordCount > 0 && (
-            <> &middot; ~${costEstimate.costUsd.toFixed(2)}/check</>
-          )}
+          {config.provider === "dataforseo" &&
+            costEstimate &&
+            costEstimate.keywordCount > 0 && (
+              <> &middot; ~${costEstimate.costUsd.toFixed(2)}/check</>
+            )}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

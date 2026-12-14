@@ -3,7 +3,10 @@ import {
   GscService,
   isExpectedGrantFailure,
 } from "@/server/features/gsc/services/GscService";
-import type { GscPerformanceFilter } from "@/server/features/gsc/searchAnalytics";
+import type {
+  GscDateRange,
+  GscPerformanceFilter,
+} from "@/server/features/gsc/searchAnalytics";
 import { RankCheckJobRepository } from "@/server/features/rank-tracking/repositories/RankCheckJobRepository";
 import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
 import { AppError } from "@/server/lib/errors";
@@ -31,7 +34,8 @@ const ABANDONED_AFTER_MS = 15 * 60_000;
 
 /**
  * Check rankings with the positions Search Console reports: the average over
- * the latest week it has. A keyword nobody saw the site for has no position.
+ * the latest week it has, or four weeks for a keyword that week has nothing on.
+ * A keyword nobody saw the site for has no position.
  */
 async function startGscRun(input: {
   config: GscRunConfig;
@@ -140,9 +144,10 @@ async function buildBaseFilters(
   }
   const { siteUrl } = connection;
   const isDomainProperty = siteUrl.startsWith("sc-domain:");
+  // Neither a domain nor a site for properties such as "sc-creator-profile:".
   const host = isDomainProperty
     ? siteUrl.slice("sc-domain:".length)
-    : new URL(siteUrl).hostname.replace(/^www\./, "");
+    : new URL(siteUrl).hostname.replace(/^www\./, "") || siteUrl;
   const isSubdomain = isDomainProperty && config.domain.endsWith(`.${host}`);
   if (config.domain !== host && !isSubdomain) {
     throw new AppError(
@@ -180,19 +185,24 @@ async function findPages(
   keyword: string,
   filters: GscPerformanceFilter[],
 ) {
-  const { rows } = await GscService.getPerformance({
-    projectId,
-    dimensions: ["device", "page"],
-    dateRange: "last_7_days",
-    filters: [
-      {
-        dimension: "query",
-        operator: "equals",
-        expression: keyword.toLowerCase(),
-      },
-      ...filters,
-    ],
-  });
+  const ask = async (dateRange: GscDateRange) => {
+    const { rows } = await GscService.getPerformance({
+      projectId,
+      dimensions: ["device", "page"],
+      dateRange,
+      filters: [
+        {
+          dimension: "query",
+          operator: "equals",
+          expression: keyword.toLowerCase(),
+        },
+        ...filters,
+      ],
+    });
+    return rows;
+  };
+  const week = await ask("last_7_days");
+  const rows = week.length > 0 ? week : await ask("last_28_days");
   const best = (device: string) => {
     const top = firstBy(
       rows.filter(({ keys }) => keys?.[0]?.toLowerCase() === device),

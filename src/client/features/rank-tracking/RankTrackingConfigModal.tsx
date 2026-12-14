@@ -178,6 +178,7 @@ function RankTrackingConfigModalContent({
           projectId={projectId}
           domain={domain}
           locationCode={locationCode}
+          provider={provider}
           onDone={(id) => onSaved(id)}
           onClose={closeKeywordStep}
         />
@@ -285,7 +286,7 @@ function RankTrackingConfigModalContent({
             Most Google searches come from mobile, but select this based on your
             customer.
           </div>
-          {devices === "both" && (
+          {provider === "dataforseo" && devices === "both" && (
             <div className="mt-1.5 flex items-start gap-1.5 text-xs text-info">
               <Info className="size-3.5 shrink-0 mt-0.5" />
               <span>
@@ -319,7 +320,7 @@ function RankTrackingConfigModalContent({
             <option value="monthly">Monthly (end of month)</option>
             <option value="manual">Manual only</option>
           </select>
-          {schedule === "daily" && (
+          {provider === "dataforseo" && schedule === "daily" && (
             <div className="mt-1.5 flex items-start gap-1.5 text-xs text-warning">
               <Info className="size-3.5 shrink-0 mt-0.5" />
               <span>Daily checks use 7x more credits than weekly</span>
@@ -343,9 +344,11 @@ function RankTrackingConfigModalContent({
               </option>
             ))}
           </select>
-          <div className="mt-1.5 text-xs text-base-content/50">
-            10 pages is ~8x more expensive than 1 page
-          </div>
+          {provider === "dataforseo" && (
+            <div className="mt-1.5 text-xs text-base-content/50">
+              10 pages is ~8x more expensive than 1 page
+            </div>
+          )}
         </div>
 
         <RunnerProviderFields

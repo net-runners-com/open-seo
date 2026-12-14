@@ -37,7 +37,8 @@ export function RunnerProviderFields(props: {
         {provider === "gsc" && (
           <div className="mt-1.5 text-xs text-base-content/50">
             Your own site only: the average position over the latest 7 days
-            Google has, which end about 3 days ago. Needs national targeting and
+            Google has, which end about 3 days ago, or 28 days when nobody saw
+            your site for a keyword that week. Needs national targeting and
             Search Console connected to this project. Search depth does not
             apply.
           </div>

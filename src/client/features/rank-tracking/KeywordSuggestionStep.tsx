@@ -9,6 +9,8 @@ import { Loader2, AlertCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import { getDomainKeywordSuggestions } from "@/serverFunctions/domain";
 import { addTrackingKeywords } from "@/serverFunctions/rank-tracking";
+import { exportSearchPerformanceTable } from "@/serverFunctions/searchPerformance";
+import type { RankTrackingConfig } from "@/types/schemas/rank-tracking";
 import { isLabsLocationCode } from "@/client/features/keywords/locations";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import {
@@ -125,11 +127,27 @@ const baseColumns: ColumnDef<SuggestedKeyword>[] = [
   },
 ];
 
+/** What people typed before seeing the site; a month of clicks is its traffic. */
+async function getSearchConsoleKeywords(
+  projectId: string,
+): Promise<SuggestedKeyword[]> {
+  const { rows } = await exportSearchPerformanceTable({
+    data: { projectId, dimension: "query", dateRange: "last_28_days" },
+  });
+  return rows.map(({ key, position, clicks }) => ({
+    keyword: key,
+    position: Math.round(position),
+    searchVolume: null,
+    traffic: clicks,
+  }));
+}
+
 type Props = {
   configId: string;
   projectId: string;
   domain: string;
   locationCode: number;
+  provider: RankTrackingConfig["provider"];
   onDone: (configId: string) => void;
   onClose: () => void;
 };
@@ -139,6 +157,7 @@ export function KeywordSuggestionStep({
   projectId,
   domain,
   locationCode,
+  provider,
   onDone,
   onClose,
 }: Props) {
@@ -162,14 +181,23 @@ export function KeywordSuggestionStep({
   // The tracker's language is deliberately not sent — rank tracking can pair
   // any SERP language with any country, and the server resolves a Labs-served
   // language for this country (resolveLabsMarket in serverFunctions/domain.ts).
-  const labsSupported = isLabsLocationCode(locationCode);
+  const suggestionsSupported =
+    provider === "gsc" || isLabsLocationCode(locationCode);
   const suggestionsQuery = useQuery({
-    queryKey: ["domainKeywordSuggestions", projectId, domain, locationCode],
+    queryKey: [
+      "domainKeywordSuggestions",
+      projectId,
+      domain,
+      locationCode,
+      provider,
+    ],
     queryFn: () =>
-      getDomainKeywordSuggestions({
-        data: { projectId, domain, locationCode },
-      }),
-    enabled: labsSupported,
+      provider === "gsc"
+        ? getSearchConsoleKeywords(projectId)
+        : getDomainKeywordSuggestions({
+            data: { projectId, domain, locationCode },
+          }),
+    enabled: suggestionsSupported,
   });
 
   const data = suggestionsQuery.data ?? [];
@@ -238,7 +266,7 @@ export function KeywordSuggestionStep({
     </div>
   );
 
-  if (!labsSupported) {
+  if (!suggestionsSupported) {
     return (
       <>
         {sectionHeader("Add keywords manually")}

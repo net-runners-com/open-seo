@@ -81,6 +81,25 @@ describe("GscRankService.startGscRun", () => {
     expect(mocks.updateRun.mock.lastCall?.[1].status).toBe("completed");
   });
 
+  it("looks back 28 days for a keyword nobody searched in the last 7", async () => {
+    mocks.getPerformance.mockImplementation(async ({ dateRange }) => ({
+      rows:
+        dateRange === "last_28_days"
+          ? [
+              {
+                keys: ["MOBILE", "https://acme.com/"],
+                impressions: 4,
+                position: 4.5,
+              },
+            ]
+          : [],
+    }));
+    await start({ devices: "mobile" });
+    expect(mocks.insertSnapshots.mock.calls[0]?.[0]).toMatchObject([
+      { device: "mobile", position: 5 },
+    ]);
+  });
+
   it("limits a property that covers more than the tracked host to that host", async () => {
     await start({ domain: "blog.acme.com" });
     expect(mocks.getPerformance.mock.calls[0]?.[0].filters).toContainEqual({
@@ -93,6 +112,10 @@ describe("GscRankService.startGscRun", () => {
   it("refuses what Search Console cannot answer, before starting a run", async () => {
     await expect(start({ domain: "other.com" })).rejects.toThrow(/acme\.com/);
     await expect(start({ locationName: "Tokyo" })).rejects.toThrow(/city/);
+    mocks.getConnection.mockResolvedValue({
+      siteUrl: "sc-creator-profile:instagram.com/acme",
+    });
+    await expect(start()).rejects.toThrow(/instagram\.com\/acme/);
     mocks.getConnection.mockResolvedValue(null);
     await expect(start()).rejects.toThrow(/Connect/);
     expect(mocks.tryCreateRun).not.toHaveBeenCalled();
