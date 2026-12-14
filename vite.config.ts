@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { devtools } from "@tanstack/devtools-vite";
 import { leanWorkerBundle } from "./vite-plugin-lean-worker-bundle";
+import { localCron } from "./vite-plugin-local-cron";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -44,6 +45,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       leanWorkerBundle(),
+      env.LOCAL_CRON === "true" ? localCron() : null,
       showDevtools
         ? devtools({
             consolePiping: {
