@@ -1,0 +1,95 @@
+import { Parser } from "htmlparser2";
+import { getDomain } from "tldts";
+
+export type FoundLink = {
+  urlTo: string;
+  anchor: string;
+  itemType: "anchor" | "image";
+  rel: string[];
+  dofollow: boolean;
+};
+
+const NOT_FOLLOWED = new Set(["nofollow", "ugc", "sponsored"]);
+const NOT_A_PAGE =
+  /\.(?:jpe?g|png|gif|webp|svg|ico|pdf|zip|css|js|xml|json|mp[34]|woff2?|docx?|xlsx?|pptx?)$/i;
+
+export const isOnDomain = (host: string, domain: string) =>
+  host === domain || host.endsWith(`.${domain}`);
+
+export function toUrl(href: string, base: string): URL | null {
+  const url = URL.canParse(href, base) ? new URL(href, base) : null;
+  return url && /^https?:$/.test(url.protocol) ? url : null;
+}
+
+/** Links to `target` on this page, plus the same-site pages it leads to. */
+export function extractPage(
+  html: string,
+  pageUrl: string,
+  target: string,
+): { links: FoundLink[]; internal: string[] } {
+  const site = getDomain(pageUrl) ?? new URL(pageUrl).hostname;
+  const links: FoundLink[] = [];
+  const internal = new Set<string>();
+  let base = pageUrl;
+  let pageNofollow = false;
+  let open: { link: FoundLink; text: string; alt: string | null } | null = null;
+
+  const close = () => {
+    if (!open) return;
+    const text = open.text.replace(/\s+/g, " ").trim();
+    open.link.anchor = text || (open.alt ?? "").trim();
+    if (!text && open.alt !== null) open.link.itemType = "image";
+    links.push(open.link);
+    open = null;
+  };
+
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (name === "base" && attributes.href) {
+        base = toUrl(attributes.href, pageUrl)?.href ?? base;
+      }
+      if (name === "meta" && attributes.name?.toLowerCase() === "robots") {
+        pageNofollow ||= /nofollow|none/i.test(attributes.content ?? "");
+      }
+      if (name === "img" && open) open.alt ??= attributes.alt ?? "";
+      if (name !== "a") return;
+      close();
+      const url = toUrl(attributes.href ?? "", base);
+      if (!url) return;
+      if (isOnDomain(url.hostname, target)) {
+        const rel = (attributes.rel ?? "")
+          .toLowerCase()
+          .split(/\s+/)
+          .filter(Boolean);
+        open = {
+          link: {
+            urlTo: url.href,
+            anchor: "",
+            itemType: "anchor",
+            rel,
+            dofollow: !rel.some((token) => NOT_FOLLOWED.has(token)),
+          },
+          text: "",
+          alt: null,
+        };
+      } else if (
+        isOnDomain(url.hostname, site) &&
+        !NOT_A_PAGE.test(url.pathname)
+      ) {
+        url.hash = "";
+        internal.add(url.href);
+      }
+    },
+    ontext(text) {
+      if (open) open.text += text;
+    },
+    onclosetag(name) {
+      if (name === "a") close();
+    },
+  });
+  parser.end(html);
+  close();
+
+  if (pageNofollow) for (const link of links) link.dofollow = false;
+  return { links, internal: [...internal] };
+}
