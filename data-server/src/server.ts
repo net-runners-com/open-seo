@@ -80,9 +80,9 @@ function parseTask(body: string): unknown {
 }
 
 /** Our own endpoints have no DataForSEO task to fail, so they fail as HTTP. */
-function answerLocal(run: () => unknown): Reply {
+async function answerLocal(run: () => unknown): Promise<Reply> {
   try {
-    return { status: 200, body: run() };
+    return { status: 200, body: await run() };
   } catch (error) {
     if (
       error instanceof RequestError ||

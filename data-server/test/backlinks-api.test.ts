@@ -235,6 +235,19 @@ test("says so when it cannot answer, instead of returning nothing", async () => 
   }
 });
 
+test("keyword research without a key says which setting is missing", async () => {
+  const response = await fetch(`${base}/local/keywords`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify([{ keyword: "seo", country: "jp", language: "ja" }]),
+  });
+  assert.equal(response.status, 400);
+  assert.match(
+    (await response.json()).status_message,
+    /BING_WEBMASTER_API_KEY/,
+  );
+});
+
 test("history is empty and status describes the graph", async () => {
   const history = await post("/v3/backlinks/history/live", {
     target: "site11.com",
