@@ -4,6 +4,7 @@ import {
   Brain,
   ClipboardCheck,
   FileText,
+  Flame,
   Globe,
   LayoutDashboard,
   Link2,
@@ -76,6 +77,11 @@ const projectNavItems = [
     icon: MessagesSquare,
   },
   {
+    to: "/p/$projectId/trends" as const,
+    label: "Trends",
+    icon: Flame,
+  },
+  {
     to: "/p/$projectId/reports" as const,
     label: "Reports",
     icon: FileText,
@@ -133,6 +139,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/brand-lookup"),
         byPath("/p/$projectId/prompt-explorer"),
         byPath("/p/$projectId/social-mentions"),
+        byPath("/p/$projectId/trends"),
       ],
     },
     {
