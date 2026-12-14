@@ -1,7 +1,8 @@
 # Local data server
 
 Answers the DataForSEO calls OpenSEO makes, from data kept on this machine.
-Today it covers backlinks at the domain level: which domains link to a site.
+Today it covers backlinks: which domains link to a site and, once you have it
+look for them, the linking pages.
 Everything else returns an error that says it is not available yet.
 
 Needs Node 24 and about 10 GB of disk.
@@ -27,9 +28,22 @@ cloakbrowser), so `npm --prefix data-server run setup` also installs `runner/`.
 
 To go back to DataForSEO, remove `DATAFORSEO_BASE_URL` and restore your key.
 
+## Finding linking pages
+
+The graph knows domains, not pages. **Find linking pages** on the Backlinks page
+visits 100 referring sites at a time and keeps what it finds in
+`data/links.sqlite`. It looks at the home page, the site's WordPress search if it
+has one, and the sitemap, so it misses pages that none of those lead to.
+
+The crawler names itself (`OpenSEO-LocalCrawler`), obeys `robots.txt`, makes at
+most one request a second and 30 in total per site, and leaves when a site
+refuses it. Known links are checked again when you view them, once a day at most.
+
 ## What the numbers mean
 
 - **Referring domains** come from one Common Crawl release, so they are weeks to
   months old and only include pages it crawled. Subdomains count as their parent.
 - **Rank** is our estimate: 0 to 100 on a log scale of referring domains.
+- **First seen** is when this server first found the link, not when it was made.
+- **Top pages** count confirmed links only, not every link to the page.
 - **`-`** means not collected, never zero.

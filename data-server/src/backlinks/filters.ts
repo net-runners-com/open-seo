@@ -3,37 +3,39 @@ export class RequestError extends Error {
   override name = "RequestError";
 }
 
-/**
- * What we know about a column:
- * - `domain` / `strength`: collected for every referring domain.
- * - `unless-bad`: not collected, and the UI filters on it by default to hide
- *   known-bad rows ("spam <= 40", "is_lost = false"). Unknown is not bad, so
- *   that one condition keeps every row.
- * - `missing`: not collected. Filtering on it would look like "no matches".
- */
-export type Column =
-  | { kind: "domain" }
-  | { kind: "strength" }
-  | { kind: "unless-bad"; operator: string; value?: boolean }
-  | { kind: "missing"; reason?: string };
+export type Value = string | number | boolean | null;
 
-export type RowFilter = {
-  needsName: boolean;
-  matches: (name: string, strength: number) => boolean;
+export type Column = {
+  type: "text" | "number" | "flag";
+  /** False when no row has a value: filtering would look like "no matches". */
+  collected: boolean;
+  /**
+   * The condition the UI uses to hide known-bad rows ("spam <= 40",
+   * "is_lost = false"). Unknown is not bad, so it keeps rows without a value.
+   */
+  keepsUnknown?: "<=" | "= false";
+  /** Why this cannot be filtered, when there is something better to do. */
+  reason?: string;
 };
 
-type Predicate = RowFilter["matches"];
+/** Reads one field of the row being tested. */
+export type RowReader = (field: string) => Value;
+
+export type RowFilter = {
+  fields: Set<string>;
+  matches: (read: RowReader) => boolean;
+};
 
 export function compileFilters(
   filters: unknown,
   columns: Record<string, Column>,
 ): RowFilter {
+  const fields = new Set<string>();
   if (filters === undefined || filters === null) {
-    return { needsName: false, matches: () => true };
+    return { fields, matches: () => true };
   }
-  let needsName = false;
 
-  const compile = (expression: unknown): Predicate => {
+  const compile = (expression: unknown): RowFilter["matches"] => {
     if (!Array.isArray(expression) || expression.length === 0) {
       throw new RequestError("Malformed filter expression");
     }
@@ -42,7 +44,7 @@ export function compileFilters(
       : group(expression);
   };
 
-  const group = (parts: unknown[]): Predicate => {
+  const group = (parts: unknown[]): RowFilter["matches"] => {
     const operators = new Set(parts.filter((_, i) => i % 2 === 1));
     const [operator = "and"] = operators;
     if (
@@ -54,58 +56,60 @@ export function compileFilters(
     }
     const tests = parts.filter((_, i) => i % 2 === 0).map(compile);
     return operator === "and"
-      ? (name, strength) => tests.every((test) => test(name, strength))
-      : (name, strength) => tests.some((test) => test(name, strength));
+      ? (read) => tests.every((test) => test(read))
+      : (read) => tests.some((test) => test(read));
   };
 
-  const condition = ([field, operator, value]: unknown[]): Predicate => {
-    const column = columns[String(field)];
-    if (column?.kind === "domain" && typeof value === "string") {
-      needsName = true;
-      const test = textTest(String(operator), value);
-      if (test) return (name) => test(name);
-    }
-    if (column?.kind === "strength" && typeof value === "number") {
-      const test = numberTest(String(operator), value);
-      if (test) return (_name, strength) => test(strength);
-    }
-    if (
-      column?.kind === "unless-bad" &&
-      operator === column.operator &&
-      (column.value === undefined || value === column.value)
-    ) {
-      return () => true;
-    }
-    if (column?.kind === "missing" && column.reason) {
-      throw new RequestError(column.reason);
-    }
-    if (column?.kind === "unless-bad" || column?.kind === "missing") {
+  const condition = (parts: unknown[]): RowFilter["matches"] => {
+    const field = String(parts[0]);
+    const operator = String(parts[1]);
+    const value = parts[2];
+    const column = columns[field];
+    const test = column && compileTest(column.type, operator, value);
+    if (!test)
+      throw new RequestError(`Unsupported filter: ${field} ${operator}`);
+
+    const keepsUnknown =
+      column.keepsUnknown ===
+      (operator === "=" && value === false ? "= false" : operator);
+    if (!column.collected) {
+      if (keepsUnknown) return () => true;
       throw new RequestError(
-        `Cannot filter by ${String(field)}: the local data server has not collected it`,
+        column.reason ??
+          `Cannot filter by ${field}: the local data server has not collected it`,
       );
     }
-    throw new RequestError(
-      `Unsupported filter: ${String(field)} ${String(operator)}`,
-    );
+    fields.add(field);
+    return (read) => {
+      const actual = read(field);
+      return actual === null ? keepsUnknown : test(actual);
+    };
   };
 
-  const matches = compile(filters);
-  return { needsName, matches };
+  return { fields, matches: compile(filters) };
 }
 
-function textTest(operator: string, value: string) {
-  if (operator === "=") return (name: string) => name === value.toLowerCase();
-  if (operator === "ilike" || operator === "not_ilike") {
-    const pattern = likePattern(value);
-    const wanted = operator === "ilike";
-    return (name: string) => pattern.test(name) === wanted;
+/** Null for an operator or value this type of column does not take. */
+function compileTest(
+  type: Column["type"],
+  operator: string,
+  value: unknown,
+): ((actual: Value) => boolean) | null {
+  if (type === "text" && typeof value === "string") {
+    if (operator === "=") return (actual) => actual === value;
+    if (operator === "ilike" || operator === "not_ilike") {
+      const pattern = likePattern(value);
+      const wanted = operator === "ilike";
+      return (actual) => pattern.test(String(actual)) === wanted;
+    }
   }
-  return null;
-}
-
-function numberTest(operator: string, value: number) {
-  if (operator === ">=") return (n: number) => n >= value;
-  if (operator === "<=") return (n: number) => n <= value;
+  if (type === "number" && typeof value === "number") {
+    if (operator === ">=") return (actual) => Number(actual) >= value;
+    if (operator === "<=") return (actual) => Number(actual) <= value;
+  }
+  if (type === "flag" && typeof value === "boolean" && operator === "=") {
+    return (actual) => actual === value;
+  }
   return null;
 }
 

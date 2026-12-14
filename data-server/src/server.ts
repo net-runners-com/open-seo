@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import * as http from "node:http";
 import { z } from "zod";
-import { BACKLINK_ENDPOINTS } from "./backlinks/endpoints.ts";
+import { BACKLINK_ENDPOINTS, type Sources } from "./backlinks/endpoints.ts";
 import { RequestError } from "./backlinks/filters.ts";
-import type { DomainGraph } from "./graph/domain-graph.ts";
+import { crawlProgress, startCrawl } from "./crawl/endpoints.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
 /** Not a DataForSEO code: OpenSEO shows the message to the user as is. */
@@ -11,7 +11,7 @@ const CANNOT_ANSWER = 59000;
 
 type Reply = { status: number; body: unknown };
 
-export function createServer(options: { graph: DomainGraph; token: string }) {
+export function createServer(options: Sources & { token: string }) {
   const credentials = Buffer.from(`local:${options.token}`).toString("base64");
   const expected = Buffer.from(`Basic ${credentials}`);
 
@@ -25,7 +25,7 @@ export function createServer(options: { graph: DomainGraph; token: string }) {
       send({ status: 401, body: envelopeError(40100, "Wrong local token") });
       return;
     }
-    handle(request, options.graph).then(send, (error: unknown) => {
+    handle(request, options).then(send, (error: unknown) => {
       console.error(request.method, request.url, error);
       send({ status: 500, body: envelopeError(50000, "Internal error") });
     });
@@ -34,25 +34,49 @@ export function createServer(options: { graph: DomainGraph; token: string }) {
 
 async function handle(
   request: http.IncomingMessage,
-  graph: DomainGraph,
+  sources: Sources,
 ): Promise<Reply> {
-  const path = new URL(request.url ?? "/", "http://localhost").pathname;
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const path = url.pathname;
   if (request.method === "GET" && path === "/local/status") {
-    const { release, domains, links } = graph;
+    const { release, domains, links } = sources.graph;
     return { status: 200, body: { backlinks: { release, domains, links } } };
+  }
+  if (request.method === "GET" && path === "/local/crawl") {
+    const target = url.searchParams.get("target");
+    return answerLocal(() => crawlProgress(sources, { target }));
   }
   const body = await readBody(request);
   if (body === null) {
     return { status: 413, body: envelopeError(40000, "Request too large") };
   }
-  return { status: 200, body: envelope(runTask(path, body, graph)) };
+  if (path === "/local/crawl") {
+    return answerLocal(() => startCrawl(sources, JSON.parse(body)));
+  }
+  return { status: 200, body: envelope(runTask(path, body, sources)) };
+}
+
+/** Our own endpoints have no DataForSEO task to fail, so they fail as HTTP. */
+function answerLocal(run: () => unknown): Reply {
+  try {
+    return { status: 200, body: run() };
+  } catch (error) {
+    if (
+      error instanceof RequestError ||
+      error instanceof z.ZodError ||
+      error instanceof SyntaxError
+    ) {
+      return { status: 400, body: envelopeError(CANNOT_ANSWER, error.message) };
+    }
+    throw error;
+  }
 }
 
 /**
  * Failures come back as a failed task on HTTP 200, as DataForSEO does, so
  * OpenSEO neither retries them nor reads them as an empty result.
  */
-function runTask(path: string, body: string, graph: DomainGraph) {
+function runTask(path: string, body: string, sources: Sources) {
   const task = (
     status_code: number,
     status_message: string,
@@ -75,7 +99,7 @@ function runTask(path: string, body: string, graph: DomainGraph) {
   }
   try {
     const [input] = z.array(z.unknown()).length(1).parse(JSON.parse(body));
-    return task(20000, "Ok.", [handler(graph, input)]);
+    return task(20000, "Ok.", [handler(sources, input)]);
   } catch (error) {
     if (error instanceof RequestError)
       return task(CANNOT_ANSWER, error.message);

@@ -3,18 +3,34 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { buildIndex } from "../src/graph/build-index.ts";
 import { openDomainGraph } from "../src/graph/domain-graph.ts";
+import { createCrawler } from "../src/crawl/crawler.ts";
+import type { Fetcher } from "../src/crawl/fetcher.ts";
+import { openStore } from "../src/crawl/store.ts";
 import { createServer } from "../src/server.ts";
 import { DOMAINS, writeRelease } from "./graph-fixture.ts";
 
 const TOKEN = "test-token-0123456789";
 const SPAM_FILTER = ["backlinks_spam_score", "<=", 40];
+const PAGE = `<a href="https://site11.com/a" rel="nofollow">one</a>
+  <a href="https://site11.com/b">two</a>`;
+/** site13 and site16 link to site11 from their home pages. Nobody else answers. */
+const fetcher: Fetcher = {
+  get: async (url) =>
+    /^https:\/\/site1[36]\.com\/$/.test(url)
+      ? { status: 200, url, body: PAGE }
+      : { error: "unreachable" },
+  sitemaps: async () => [],
+};
+const store = openStore(":memory:");
+const crawler = createCrawler({ fetcher, store });
 let server: ReturnType<typeof createServer>;
 let base = "";
 
 before(async () => {
   const dir = writeRelease(DOMAINS);
   await buildIndex(dir);
-  server = createServer({ graph: openDomainGraph(dir), token: TOKEN });
+  const graph = openDomainGraph(dir);
+  server = createServer({ graph, store, crawler, token: TOKEN });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -210,4 +226,95 @@ test("history is empty and status describes the graph", async () => {
   assert.deepEqual(await status.json(), {
     backlinks: { release: "cc-main-test", domains: 31, links: 32 },
   });
+});
+
+test("crawled links are laid over the domain rows", async () => {
+  const crawl = await fetch(`${base}/local/crawl`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ target: "site11.com", limit: 5 }),
+  });
+  assert.equal(crawl.status, 200);
+  await crawler.idle();
+  const progress = await fetch(`${base}/local/crawl?target=site11.com`, {
+    headers,
+  });
+  assert.deepEqual(await progress.json(), {
+    waiting: 0,
+    checked: 5,
+    sitesWithLinks: 2,
+    links: 4,
+    remaining: 1,
+  });
+
+  const rows = async (task: Record<string, unknown>) => {
+    const reply = await post(ROWS, {
+      target: "site11.com",
+      mode: "one_per_domain",
+      order_by: ["first_seen,desc"],
+      ...task,
+    });
+    assert.equal(reply.status_code, 20000, reply.status_message);
+    return reply.result[0];
+  };
+  const pick = (result: { items: Record<string, unknown>[] }) =>
+    result.items.map((item) => [item.domain_from, item.url_to, item.dofollow]);
+
+  // Confirmed links first, each domain once, its followed link preferred.
+  const grouped = await rows({});
+  assert.equal(grouped.total_count, 6);
+  assert.deepEqual(pick(grouped).slice(0, 3), [
+    ["site13.com", "https://site11.com/b", true],
+    ["site16.com", "https://site11.com/b", true],
+    ["site14.com", null, null],
+  ]);
+  // By strength, confirmed and unconfirmed rows interleave across pages.
+  const byStrength = { order_by: ["domain_from_rank,desc"], limit: 2 };
+  assert.deepEqual(
+    [
+      ...pick(await rows(byStrength)),
+      ...pick(await rows({ ...byStrength, offset: 2 })),
+    ].map(([domain]) => domain),
+    ["site14.com", "site13.com", "site12.com", "site16.com"],
+  );
+  // Expanding one domain lists all its links.
+  assert.deepEqual(
+    pick(
+      await rows({
+        mode: "as_is",
+        filters: [["domain_from", "=", "site13.com"]],
+      }),
+    ),
+    [
+      ["site13.com", "https://site11.com/a", false],
+      ["site13.com", "https://site11.com/b", true],
+    ],
+  );
+  // Unconfirmed domains cannot match a filter about the link itself.
+  const followed = await rows({ filters: [["dofollow", "=", false]] });
+  assert.deepEqual(pick(followed), [
+    ["site13.com", "https://site11.com/a", false],
+    ["site16.com", "https://site11.com/a", false],
+  ]);
+  // Four domains are unchecked, so two is not the total.
+  assert.equal(followed.total_count, null);
+
+  const pages = await post("/v3/backlinks/domain_pages_summary/live", {
+    target: "site11.com",
+    order_by: ["referring_domains,desc"],
+    filters: [["url", "ilike", "%/b"]],
+  });
+  assert.deepEqual(pages.result[0].items, [
+    {
+      page: "https://site11.com/b",
+      backlinks: 2,
+      referring_domains: 2,
+      rank: null,
+      broken_backlinks: null,
+    },
+  ]);
+  const summary = await post("/v3/backlinks/summary/live", {
+    target: "site11.com",
+  });
+  assert.equal(summary.result[0].backlinks, null);
 });
