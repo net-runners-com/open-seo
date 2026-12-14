@@ -13,6 +13,7 @@ import {
   createDataforseoClient,
   normalizeBacklinksTarget,
 } from "@/server/lib/dataforseo";
+import { usesLocalData } from "@/server/lib/dataforseo/local-status";
 import { asAppError } from "@/server/lib/errors";
 import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
 
@@ -220,7 +221,8 @@ async function getBacklinkSummary(
   projectId: string,
   domain: string | null,
 ): Promise<DashboardBacklinkSummary | null> {
-  if (!domain) return null;
+  // Snapshots hold DataForSEO numbers; local data is read live instead.
+  if (!domain || (await usesLocalData())) return null;
   const snapshot =
     await BacklinkSnapshotRepository.getLatestForProject(projectId);
   if (!snapshot || snapshot.domain !== domain) return null;
@@ -235,6 +237,34 @@ async function getBacklinkSummary(
     lostReferringDomains: snapshot.lostReferringDomains,
     capturedAt: snapshot.capturedAt,
     stale: !isSnapshotFresh(snapshot.capturedAt),
+  };
+}
+
+async function fetchBacklinkTotals(
+  domain: string,
+  billingCustomer: BillingCustomerContext,
+) {
+  // Dashboard totals cover the whole site, subdomains included.
+  const normalized = normalizeBacklinksTarget(domain, { scope: "subdomains" });
+  const summary = await createDataforseoClient(
+    billingCustomer,
+  ).backlinks.summary({
+    target: normalized.apiTarget,
+    includeSubdomains: normalized.includeSubdomains,
+  });
+  return {
+    domain,
+    rank: summary.rank ?? null,
+    backlinks: summary.backlinks ?? null,
+    referringDomains: summary.referring_domains ?? null,
+    brokenBacklinks: summary.broken_backlinks ?? null,
+    newBacklinks: summary.new_backlinks ?? null,
+    lostBacklinks: summary.lost_backlinks ?? null,
+    newReferringDomains:
+      summary.new_referring_domains ?? summary.new_reffering_domains ?? null,
+    lostReferringDomains:
+      summary.lost_referring_domains ?? summary.lost_reffering_domains ?? null,
+    capturedAt: new Date().toISOString(),
   };
 }
 
@@ -255,6 +285,10 @@ async function ensureBacklinkSnapshot(input: {
 }): Promise<DashboardBacklinkSummary | null> {
   const { projectId, domain } = input;
   if (!domain) return null;
+  if (await usesLocalData()) {
+    const summary = await fetchBacklinkTotals(domain, input.billingCustomer);
+    return { ...summary, stale: false };
+  }
 
   const latest =
     await BacklinkSnapshotRepository.getLatestForProject(projectId);
@@ -263,31 +297,10 @@ async function ensureBacklinkSnapshot(input: {
     return getBacklinkSummary(projectId, domain);
   }
 
-  // Dashboard totals cover the whole site, subdomains included.
-  const normalized = normalizeBacklinksTarget(domain, { scope: "subdomains" });
-  const dataforseo = createDataforseoClient(input.billingCustomer);
-
   try {
-    const summary = await dataforseo.backlinks.summary({
-      target: normalized.apiTarget,
-      includeSubdomains: normalized.includeSubdomains,
-    });
     await BacklinkSnapshotRepository.insert({
       projectId,
-      domain,
-      rank: summary.rank ?? null,
-      backlinks: summary.backlinks ?? null,
-      referringDomains: summary.referring_domains ?? null,
-      brokenBacklinks: summary.broken_backlinks ?? null,
-      newBacklinks: summary.new_backlinks ?? null,
-      lostBacklinks: summary.lost_backlinks ?? null,
-      newReferringDomains:
-        summary.new_referring_domains ?? summary.new_reffering_domains ?? null,
-      lostReferringDomains:
-        summary.lost_referring_domains ??
-        summary.lost_reffering_domains ??
-        null,
-      capturedAt: new Date().toISOString(),
+      ...(await fetchBacklinkTotals(domain, input.billingCustomer)),
     });
   } catch (error) {
     if (!latestMatchesDomain) throw error;

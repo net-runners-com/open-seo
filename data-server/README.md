@@ -6,6 +6,9 @@ Everything else returns an error that says it is not available yet.
 
 Needs Node 24 and about 10 GB of disk.
 
+Google pages are read with the rank runner's browser (`runner/lib/browser.mjs`,
+cloakbrowser), so `npm --prefix data-server run setup` also installs `runner/`.
+
 ## Set up
 
 1. Install: `npm --prefix data-server install`

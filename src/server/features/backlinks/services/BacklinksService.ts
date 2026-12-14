@@ -1,5 +1,6 @@
 import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseo";
+import { usesLocalData } from "@/server/lib/dataforseo/local-status";
 import {
   normalizeBacklinksSpamFilterOptions,
   type BacklinksLookupInput,
@@ -18,9 +19,13 @@ import {
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
 
+// The cache saves paid calls. Local data is free and changes as it is
+// collected, and sharing keys would show one source's numbers as the other's.
 const defaultCache: BacklinksCache = {
-  get: getCached,
-  set: setCached,
+  get: async (key) => ((await usesLocalData()) ? null : getCached(key)),
+  set: async (key, data, ttlSeconds) => {
+    if (!(await usesLocalData())) await setCached(key, data, ttlSeconds);
+  },
 };
 
 type BacklinksPageCacheInput = {

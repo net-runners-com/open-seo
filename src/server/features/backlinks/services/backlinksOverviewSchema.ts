@@ -14,8 +14,9 @@ const backlinksRowSchema = z.object({
   spamScore: z.number().nullable(),
   firstSeen: z.string().nullable(),
   lastSeen: z.string().nullable(),
-  isLost: z.boolean(),
-  isBroken: z.boolean(),
+  /** Null when the link itself has not been checked (local data). */
+  isLost: z.boolean().nullable(),
+  isBroken: z.boolean().nullable(),
   linksCount: z.number().nullable(),
 });
 

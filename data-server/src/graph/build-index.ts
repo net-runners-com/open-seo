@@ -4,6 +4,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -32,10 +33,12 @@ export async function buildIndex(
   dir: string,
   { namesPerBlock = 64 } = {},
 ): Promise<IndexMeta> {
-  const files = releaseFiles(dir);
+  // Built beside the live index and swapped in at the end, so a failed or
+  // interrupted build never costs a working one.
+  const files = releaseFiles(dir, "index.building");
+  rmSync(files.index, { recursive: true, force: true });
   const props = parseProperties(readFileSync(files.properties, "utf8"));
-  mkdirSync(files.index, { recursive: true });
-  rmSync(files.meta, { force: true });
+  mkdirSync(files.index);
 
   const degrees = new Uint32Array(props.nodes);
   let maxReferrers = 0;
@@ -73,6 +76,9 @@ export async function buildIndex(
     namesPerBlock,
   };
   writeFileSync(files.meta, `${JSON.stringify(meta, null, 2)}\n`);
+  const live = releaseFiles(dir).index;
+  rmSync(live, { recursive: true, force: true });
+  renameSync(files.index, live);
   return meta;
 }
 

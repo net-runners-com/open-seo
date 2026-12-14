@@ -245,7 +245,7 @@ export function BacklinkPulseCard({
         <Link
           to="/p/$projectId/backlinks"
           params={{ projectId }}
-          search={{ target: backlinks.domain, scope: "domain" }}
+          search={{ target: backlinks.domain, scope: "subdomains" }}
           className={moreDetailsClass}
         >
           More details

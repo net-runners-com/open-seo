@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { buildIndex } from "../src/graph/build-index.ts";
 import { openDomainGraph } from "../src/graph/domain-graph.ts";
@@ -38,6 +38,16 @@ test("will not open a release whose index never finished", async () => {
   await buildIndex(dir);
   rmSync(join(dir, "index", "meta.json"));
   assert.throws(() => openDomainGraph(dir), /build:graph/);
+});
+
+test("a failed rebuild leaves the working index alone", async () => {
+  const dir = writeRelease(DOMAINS);
+  await buildIndex(dir);
+  const open = openDomainGraph(dir);
+  writeFileSync(join(dir, `${basename(dir)}-domain-vertices.txt.gz`), "broken");
+  await assert.rejects(buildIndex(dir));
+  assert.equal(open.lookup("example.jp"), 30);
+  assert.equal(openDomainGraph(dir).lookup("example.jp"), 30);
 });
 
 test("rejects a graph that does not match its published counts", async () => {

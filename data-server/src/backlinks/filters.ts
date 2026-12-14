@@ -15,7 +15,7 @@ export type Column =
   | { kind: "domain" }
   | { kind: "strength" }
   | { kind: "unless-bad"; operator: string; value?: boolean }
-  | { kind: "missing" };
+  | { kind: "missing"; reason?: string };
 
 export type RowFilter = {
   needsName: boolean;
@@ -75,6 +75,9 @@ export function compileFilters(
       (column.value === undefined || value === column.value)
     ) {
       return () => true;
+    }
+    if (column?.kind === "missing" && column.reason) {
+      throw new RequestError(column.reason);
     }
     if (column?.kind === "unless-bad" || column?.kind === "missing") {
       throw new RequestError(

@@ -45,7 +45,10 @@ const domainsOf = async (task: Record<string, unknown>) => {
 
 test("rejects a wrong token", async () => {
   const response = await fetch(`${base}/local/status`, {
-    headers: { Authorization: `Basic ${btoa("local:wrong")}` },
+    // Same length as the real one, so only the content can give it away.
+    headers: {
+      Authorization: `Basic ${btoa(`local:${TOKEN.replace("0", "x")}`)}`,
+    },
   });
   assert.equal(response.status, 401);
 });
@@ -70,6 +73,19 @@ test("a domain outside the graph is unknown, not zero", async () => {
   const list = await post(REFERRING, { target: "nowhere.com" });
   assert.equal(list.result[0].total_count, null);
   assert.deepEqual(list.result[0].items, []);
+});
+
+test("an unlisted domain under a public suffix is not sent to the suffix", async () => {
+  // co.jp is itself in the real graph, as is github.io.
+  const summary = await post("/v3/backlinks/summary/live", {
+    target: "small-client.co.jp",
+  });
+  assert.equal(summary.result[0].referring_domains, null);
+  const hosted = await post("/v3/backlinks/summary/live", {
+    target: "someone.github.io",
+  });
+  assert.equal(hosted.status_code, 59000);
+  assert.match(hosted.status_message, /cannot separate/);
 });
 
 test("lists referring domains strongest first, with the default spam filter on", async () => {
@@ -110,6 +126,12 @@ test("applies include, exclude, rank and domain order", async () => {
     }),
     ["example.jp", "site10.com", "site13.com", "site16.com"],
   );
+  assert.deepEqual(await domainsOf({ order_by: ["rank,asc"], limit: 4 }), [
+    "site10.com",
+    "site16.com",
+    "example.jp",
+    "site12.com",
+  ]);
   // An escaped underscore is a literal, not "any character".
   assert.deepEqual(
     await domainsOf({ filters: [["domain", "ilike", "%site1\\_%"]] }),
@@ -143,7 +165,12 @@ test("backlink rows are domain-level until pages are crawled", async () => {
 test("says so when it cannot answer, instead of returning nothing", async () => {
   const failures: [string, Record<string, unknown>, RegExp][] = [
     [ROWS, { target: "https://site11.com/page" }, /page/i],
-    [REFERRING, { target: "blog.site11.com" }, /site11\.com/],
+    [REFERRING, { target: "blog.site11.com" }, /Look up site11\.com/],
+    [
+      REFERRING,
+      { target: "site11.com", include_subdomains: false },
+      /Subdomains/,
+    ],
     [
       ROWS,
       { target: "site11.com", filters: [["dofollow", "=", true]] },
@@ -152,7 +179,7 @@ test("says so when it cannot answer, instead of returning nothing", async () => 
     [
       ROWS,
       { target: "site11.com", filters: [["url_to", "ilike", "%/a/%"]] },
-      /url_to/,
+      /whole domain/,
     ],
     [
       REFERRING,

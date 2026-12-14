@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 import { BacklinksFilterPanel } from "./BacklinksFilterPanel";
+import { EmptyTableState } from "./BacklinksPageEmptyTableState";
 import { BacklinksTable } from "./BacklinksTable";
 import { ReferringDomainsTable } from "./ReferringDomainsTable";
 import { TopPagesTable } from "./TopPagesTable";
@@ -87,6 +88,14 @@ export function BacklinksResultsCard({
     loadRatings,
   } = useAhrefsDomainRatings(projectId);
   const activeFilterCount = filters[activeTab].activeFilterCount;
+  const activeRows = {
+    backlinks: tabRows.backlinks,
+    domains: tabRows.referringDomains,
+    pages: tabRows.topPages,
+  }[activeTab];
+  // No total and no rows: the data source has never seen this domain.
+  const targetUnknown =
+    pagination.totalCount === null && activeRows.length === 0;
   const exportTable = useMemo(
     () =>
       buildBacklinksTabExport({ tab: activeTab, rows: tabRows, domainRatings }),
@@ -219,7 +228,10 @@ export function BacklinksResultsCard({
         {isTabLoading && !tabErrorMessage ? (
           <TabLoadingState label={TAB_LOADING_LABELS[activeTab]} />
         ) : null}
-        {!isTabLoading && !tabErrorMessage ? (
+        {!isTabLoading && !tabErrorMessage && targetUnknown ? (
+          <EmptyTableState label="This domain is not in the data, so who links to it is unknown." />
+        ) : null}
+        {!isTabLoading && !tabErrorMessage && !targetUnknown ? (
           <>
             {activeTab === "backlinks" ? (
               <BacklinksTable

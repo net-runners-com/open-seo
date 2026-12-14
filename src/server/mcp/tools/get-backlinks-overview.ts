@@ -19,6 +19,10 @@ import {
   resolveBacklinksScope,
 } from "@/types/schemas/backlinks";
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseo";
+import {
+  LOCAL_BACKLINKS_NOTE,
+  usesLocalData,
+} from "@/server/lib/dataforseo/local-status";
 import { researchScopeSchema } from "@/shared/researchScope";
 
 const REFERRING_DOMAIN_COLUMNS: McpTableColumn<unknown>[] = [
@@ -65,6 +69,7 @@ export const getBacklinksOverviewTool = {
       target: z.string(),
       scope: researchScopeSchema,
       scopeNote: z.string().optional(),
+      dataNote: z.string().optional(),
       overview: looseObjectOutputSchema,
       referringDomains: looseObjectOutputSchema.optional(),
       ...optionalMetaOutputSchema,
@@ -115,9 +120,11 @@ export const getBacklinksOverviewTool = {
         : scope === "subfolder"
           ? "Counts are computed from filtered backlink totals; rank, trends, and the referring-domains breakdown aren't available for subfolders."
           : undefined;
+    const dataNote = (await usesLocalData()) ? LOCAL_BACKLINKS_NOTE : undefined;
     const text = [
       `Backlinks profile for ${displayTarget} (scope: ${scope}):`,
       ...(scopeNote ? [`Note: ${scopeNote}`] : []),
+      ...(dataNote ? [`Note: ${dataNote}`] : []),
       `- backlinks: ${formatMetric(summary.backlinks)}`,
       `- referring domains: ${formatMetric(summary.referringDomains)}`,
       `- referring pages: ${formatMetric(summary.referringPages)}`,
@@ -126,7 +133,9 @@ export const getBacklinksOverviewTool = {
       refDomains === null
         ? "Referring-domains breakdown unavailable for subfolder scope."
         : topDomains.length === 0
-          ? "No referring domains found."
+          ? refDomains.totalCount === null
+            ? "Referring domains are unknown: this domain is not in the data."
+            : "No referring domains found."
           : `Referring domains (${topDomains.length}):\n${formatMcpTable(topDomains, REFERRING_DOMAIN_COLUMNS)}`,
     ].join("\n");
     return mcpResponse({
@@ -141,6 +150,7 @@ export const getBacklinksOverviewTool = {
         target: displayTarget,
         scope,
         scopeNote,
+        dataNote,
         overview,
         referringDomains: refDomains ?? undefined,
       },

@@ -199,6 +199,49 @@ describe("MCP tool text output (service-backed tools)", () => {
     expect(out).toContain("linker.example | 42 | 5 | 30");
   });
 
+  it("backlinks tools say what local data is and do not turn unknown into none", async () => {
+    vi.stubEnv("DATAFORSEO_BASE_URL", "http://127.0.0.1:8795");
+    mocks.profileOverview.mockResolvedValue({
+      overview: {
+        displayTarget: "example.com",
+        scope: "subdomains",
+        summary: { referringDomains: null },
+      },
+    });
+    mocks.profileReferringDomainsPage.mockResolvedValue({
+      rows: [],
+      totalCount: null,
+    });
+    mocks.profileBacklinksPage.mockResolvedValue({
+      rows: [{ domainFrom: "a.example", isLost: null, isBroken: null }],
+      totalCount: 1,
+    });
+    const args = { projectId: "project_1", target: "example.com" };
+    const overview = textContent(
+      await getBacklinksOverviewTool.handler(args, toolContext),
+    );
+    const profile = textContent(
+      await getBacklinksProfileTool.handler(
+        {
+          ...args,
+          page: 1,
+          pageSize: 100,
+          sortField: "rank",
+          sortOrder: "desc",
+          filters: {},
+          mode: "one_per_domain",
+        },
+        toolContext,
+      ),
+    );
+    vi.unstubAllEnvs();
+
+    expect(overview).toContain("Local data");
+    expect(overview).toContain("Referring domains are unknown");
+    expect(profile).toContain("Local data");
+    expect(profile).not.toContain("live");
+  });
+
   it("get_backlinks_profile renders all backlink rows", async () => {
     mocks.profileBacklinksPage.mockResolvedValue({
       rows: [

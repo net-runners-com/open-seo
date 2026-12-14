@@ -8,7 +8,10 @@ vi.mock("@/server/lib/runtime-env", () => ({
   getRequiredEnvValue: vi.fn(async () => "encoded-credentials"),
 }));
 
-import { dataforseoPost } from "@/server/lib/dataforseo/core";
+import {
+  dataforseoPost,
+  dataforseoPostResponse,
+} from "@/server/lib/dataforseo/core";
 import { probeSerpLocation } from "@/server/lib/dataforseo/serp-location-validate";
 
 beforeEach(() => {
@@ -52,10 +55,12 @@ describe("DataForSEO transport", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await dataforseoPost("/v3/backlinks/summary/live", []);
+    await dataforseoPostResponse("/v3/on_page/lighthouse/live/json", []);
     await probeSerpLocation("Tokyo,Japan", "ja");
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "http://127.0.0.1:8795/v3/backlinks/summary/live",
+      "http://127.0.0.1:8795/v3/on_page/lighthouse/live/json",
       "http://127.0.0.1:8795/sandbox/v3/serp/google/organic/live/advanced",
     ]);
   });

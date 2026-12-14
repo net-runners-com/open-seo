@@ -1,3 +1,4 @@
+import { parse } from "tldts";
 import { z } from "zod";
 import type { DomainGraph } from "../graph/domain-graph.ts";
 import {
@@ -7,7 +8,10 @@ import {
   type RowFilter,
 } from "./filters.ts";
 
-const targetSchema = z.object({ target: z.string().min(1) });
+const targetSchema = z.object({
+  target: z.string().min(1),
+  include_subdomains: z.boolean().optional(),
+});
 const listSchema = targetSchema.extend({
   limit: z.number().int().min(1).max(1000).default(100),
   offset: z.number().int().min(0).nullish(),
@@ -24,6 +28,10 @@ const HIDE_IF_TRUE: Column = {
   value: false,
 };
 const MISSING: Column = { kind: "missing" };
+const WHOLE_DOMAINS_ONLY =
+  "Local backlink data covers whole domains only, not pages or subfolders. Look up the whole domain.";
+/** OpenSEO filters on the linked URL to narrow a lookup to a subfolder. */
+const SUBFOLDER: Column = { kind: "missing", reason: WHOLE_DOMAINS_ONLY };
 
 const REFERRING_DOMAIN_COLUMNS: Record<string, Column> = {
   domain: { kind: "domain" },
@@ -45,12 +53,12 @@ const BACKLINK_COLUMNS: Record<string, Column> = {
   is_broken: HIDE_IF_TRUE,
   rank: MISSING,
   dofollow: MISSING,
-  url_to: MISSING,
+  url_to: SUBFOLDER,
   first_seen: MISSING,
 };
 
-/** Beyond this, holding every name in memory to sort or scan is not worth it. */
-const MAX_NAMED_REFERRERS = 3_000_000;
+/** Reading a million names takes about four seconds and blocks the server. */
+const MAX_NAMED_REFERRERS = 1_000_000;
 const NAME_BATCH = 50_000;
 
 /** Handlers return the single `result` entry of a DataForSEO task. */
@@ -59,8 +67,9 @@ export const BACKLINK_ENDPOINTS: Record<
   (graph: DomainGraph, task: unknown) => Record<string, unknown>
 > = {
   "/v3/backlinks/summary/live": (graph, task) => {
-    const { target } = targetSchema.parse(task);
-    const node = findDomain(graph, target);
+    const request = targetSchema.parse(task);
+    const { target } = request;
+    const node = findDomain(graph, request);
     return {
       target,
       referring_domains: node === null ? null : graph.referrers(node).length,
@@ -96,7 +105,10 @@ export const BACKLINK_ENDPOINTS: Record<
     return {
       target: request.target,
       // One row per domain is all we have; the number of links is unknown.
-      total_count: request.mode === "one_per_domain" ? page.total : null,
+      total_count:
+        request.mode === "one_per_domain" || page.total === 0
+          ? page.total
+          : null,
       items: page.rows.map(({ domain, strength }) => ({
         domain_from: domain,
         domain_from_rank: strength,
@@ -104,6 +116,8 @@ export const BACKLINK_ENDPOINTS: Record<
         url_to: null,
         anchor: null,
         dofollow: null,
+        is_lost: null,
+        is_broken: null,
         rank: null,
         backlink_spam_score: null,
         first_seen: null,
@@ -113,9 +127,9 @@ export const BACKLINK_ENDPOINTS: Record<
 
   // Releases differ too much in size to compare, so there is no trend yet.
   "/v3/backlinks/history/live": (graph, task) => {
-    const { target } = targetSchema.parse(task);
-    findDomain(graph, target);
-    return { target, items: [] };
+    const request = targetSchema.parse(task);
+    findDomain(graph, request);
+    return { target: request.target, items: [] };
   },
 
   "/v3/backlinks/domain_pages_summary/live": () => {
@@ -126,25 +140,26 @@ export const BACKLINK_ENDPOINTS: Record<
 };
 
 /** The graph only knows registered domains; never answer for something else. */
-function findDomain(graph: DomainGraph, target: string): number | null {
-  if (target.includes("/")) {
+function findDomain(
+  graph: DomainGraph,
+  request: z.infer<typeof targetSchema>,
+): number | null {
+  if (request.target.includes("/")) throw new RequestError(WHOLE_DOMAINS_ONLY);
+  if (request.include_subdomains === false) {
     throw new RequestError(
-      "Page and subfolder targets are not supported by the local data server yet. Look up the whole domain.",
+      "Local backlink data cannot leave out subdomains. Switch the scope to Subdomains.",
     );
   }
-  const domain = target.toLowerCase();
-  const node = graph.lookup(domain);
-  if (node !== null) return node;
-  const labels = domain.split(".");
-  for (let i = 1; i < labels.length - 1; i++) {
-    const parent = labels.slice(i).join(".");
-    if (graph.lookup(parent) !== null) {
-      throw new RequestError(
-        `Local backlink data covers whole domains only. Look up ${parent} instead of ${domain}.`,
-      );
-    }
+  const host = request.target.toLowerCase();
+  const { domain } = parse(host);
+  if (domain && domain !== host) {
+    throw new RequestError(
+      parse(host, { allowPrivateDomains: true }).isPrivate
+        ? `Local backlink data cannot separate ${host} from the other sites on ${domain}.`
+        : `Local backlink data covers whole domains only. Look up ${domain} instead of ${host}.`,
+    );
   }
-  return null;
+  return graph.lookup(host);
 }
 
 type ReferrerPage = {
@@ -158,13 +173,13 @@ function listReferrers(
   columns: Record<string, Column>,
 ): ReferrerPage {
   const filter = compileFilters(request.filters, columns);
-  const nameOrder = parseNameOrder(request.order_by, columns);
-  const node = findDomain(graph, request.target);
+  const order = parseOrder(request.order_by, columns);
+  const node = findDomain(graph, request);
   if (node === null) return { rows: [], total: null };
 
   const referrers = graph.referrers(node);
   if (
-    (filter.needsName || nameOrder) &&
+    (filter.needsName || order.by === "name") &&
     referrers.length > MAX_NAMED_REFERRERS
   ) {
     throw new RequestError(
@@ -173,26 +188,30 @@ function listReferrers(
   }
   const kept = filterReferrers(graph, referrers, filter);
   const offset = request.offset ?? 0;
-  const ordered = nameOrder
-    ? sortByName(graph, kept, nameOrder)
-    : sortByStrength(graph, kept);
+  const ordered =
+    order.by === "name"
+      ? sortByName(graph, kept, order.ascending)
+      : sortByStrength(graph, kept, order.ascending);
   return {
     rows: describe(graph, ordered.slice(offset, offset + request.limit)),
     total: kept.length,
   };
 }
 
-/** Null means strongest first, which also stands in for uncollected columns. */
-function parseNameOrder(
+type Order = { by: "name" | "strength"; ascending: boolean };
+
+/** Columns we have not collected cannot order anything: strongest first. */
+function parseOrder(
   orderBy: string[] | null | undefined,
   columns: Record<string, Column>,
-): "asc" | "desc" | null {
+): Order {
   const [field = "", direction] = orderBy?.[0]?.split(",") ?? [];
-  if (field && !columns[field]) {
-    throw new RequestError(`Unsupported sort: ${field}`);
-  }
-  if (columns[field]?.kind !== "domain") return null;
-  return direction === "desc" ? "desc" : "asc";
+  const column = columns[field];
+  if (field && !column) throw new RequestError(`Unsupported sort: ${field}`);
+  const ascending = direction !== "desc";
+  if (column?.kind === "domain") return { by: "name", ascending };
+  if (column?.kind === "strength") return { by: "strength", ascending };
+  return { by: "strength", ascending: false };
 }
 
 function filterReferrers(
@@ -218,10 +237,16 @@ function filterReferrers(
 }
 
 /** Counting sort: strengths are whole numbers from 0 to 100. */
-function sortByStrength(graph: DomainGraph, nodes: Uint32Array): Uint32Array {
+function sortByStrength(
+  graph: DomainGraph,
+  nodes: Uint32Array,
+  ascending: boolean,
+): Uint32Array {
+  const slotOf = (node: number) =>
+    ascending ? graph.rank(node) : 100 - graph.rank(node);
   const next = new Uint32Array(102);
   for (const node of nodes) {
-    const slot = 101 - graph.rank(node);
+    const slot = slotOf(node) + 1;
     next[slot] = (next[slot] ?? 0) + 1;
   }
   for (let i = 1; i < next.length; i++) {
@@ -229,7 +254,7 @@ function sortByStrength(graph: DomainGraph, nodes: Uint32Array): Uint32Array {
   }
   const sorted = new Uint32Array(nodes.length);
   for (const node of nodes) {
-    const slot = 100 - graph.rank(node);
+    const slot = slotOf(node);
     const at = next[slot] ?? 0;
     sorted[at] = node;
     next[slot] = at + 1;
@@ -240,10 +265,10 @@ function sortByStrength(graph: DomainGraph, nodes: Uint32Array): Uint32Array {
 function sortByName(
   graph: DomainGraph,
   nodes: Uint32Array,
-  direction: "asc" | "desc",
+  ascending: boolean,
 ): Uint32Array {
   const names = graph.names(nodes);
-  const sign = direction === "asc" ? 1 : -1;
+  const sign = ascending ? 1 : -1;
   const order = Uint32Array.from(names.keys()).sort((a, b) =>
     (names[a] ?? "") < (names[b] ?? "") ? -sign : sign,
   );

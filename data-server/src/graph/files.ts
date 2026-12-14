@@ -2,9 +2,9 @@ import { readSync, writeSync } from "node:fs";
 import { basename, join } from "node:path";
 
 /** File names of one Common Crawl release folder and the index we add to it. */
-export function releaseFiles(dir: string) {
+export function releaseFiles(dir: string, indexName = "index") {
   const prefix = join(dir, `${basename(dir)}-domain`);
-  const index = join(dir, "index");
+  const index = join(dir, indexName);
   return {
     graph: `${prefix}-t.graph`,
     properties: `${prefix}-t.properties`,

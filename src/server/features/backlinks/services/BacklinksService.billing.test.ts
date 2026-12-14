@@ -29,7 +29,8 @@ vi.mock("@/server/lib/dataforseo", () => ({
 }));
 
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseo";
-import { createBacklinksService } from "./BacklinksService";
+import { getCached, setCached } from "@/server/lib/r2-cache";
+import { BacklinksService, createBacklinksService } from "./BacklinksService";
 
 const billingCustomer = {
   organizationId: "org_123",
@@ -71,8 +72,28 @@ const service = createBacklinksService({
 });
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   cache.clear();
   vi.clearAllMocks();
+});
+
+it("neither reads nor fills the DataForSEO cache when data is local", async () => {
+  vi.stubEnv("DATAFORSEO_BASE_URL", "http://127.0.0.1:8795");
+  mockTarget();
+  backlinksRowsMock.mockResolvedValue({
+    items: [{ domain_from: "a.example", is_lost: null, is_broken: null }],
+    totalCount: 1,
+  });
+
+  const page = await BacklinksService.profileBacklinksPage(
+    { ...pageInputDefaults, target: "example.com", sortField: "rank" },
+    billingCustomer,
+  );
+
+  expect(getCached).not.toHaveBeenCalled();
+  expect(setCached).not.toHaveBeenCalled();
+  // Not collected is not the same as "still live".
+  expect(page.rows[0]).toMatchObject({ isLost: null, isBroken: null });
 });
 
 it("profiles only the summary and history for the overview and reuses cache on repeat", async () => {

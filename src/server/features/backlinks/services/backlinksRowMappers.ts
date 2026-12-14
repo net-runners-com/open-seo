@@ -23,8 +23,9 @@ export function mapBacklinksRows(rows: BacklinksItem[]) {
     spamScore: item.backlink_spam_score ?? item.backlinks_spam_score ?? null,
     firstSeen: item.first_seen ?? null,
     lastSeen: item.lost_date ?? item.last_visited ?? null,
-    isLost: item.is_lost ?? Boolean(item.lost_date),
-    isBroken: item.is_broken ?? false,
+    // Local data sends an explicit null for links it has not checked.
+    isLost: item.is_lost === undefined ? Boolean(item.lost_date) : item.is_lost,
+    isBroken: item.is_broken === undefined ? false : item.is_broken,
     linksCount: item.links_count ?? null,
   }));
 }

@@ -113,7 +113,9 @@ export function writeRelease(domains: string[]): string {
 /** 31 domains, so every node id the fixture graph mentions has a name. */
 export const DOMAINS = [
   "example.ca",
-  ...Array.from({ length: 28 }, (_, i) => `site${10 + i}.com`),
-  "zeta.com",
+  ...Array.from({ length: 27 }, (_, i) => `site${10 + i}.com`),
+  // Suffixes people register under also appear as domains in the real graph.
+  "github.io",
+  "co.jp",
   "example.jp",
 ];

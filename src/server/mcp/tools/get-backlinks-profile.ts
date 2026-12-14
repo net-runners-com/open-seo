@@ -23,6 +23,10 @@ import {
 } from "@/types/schemas/backlinks";
 import { researchScopeSchema } from "@/shared/researchScope";
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseoBacklinksTarget";
+import {
+  LOCAL_BACKLINKS_NOTE,
+  usesLocalData,
+} from "@/server/lib/dataforseo/local-status";
 
 const inputSchema = {
   projectId: projectIdSchema,
@@ -88,6 +92,7 @@ function formatStatus(row: {
   isLost?: boolean | null;
   isBroken?: boolean | null;
 }) {
+  if (row.isLost == null && row.isBroken == null) return "unknown";
   const statuses: string[] = [];
   if (row.isLost) statuses.push("lost");
   if (row.isBroken) statuses.push("broken");
@@ -128,6 +133,7 @@ export const getBacklinksProfileTool = {
     outputSchema: z.looseObject({
       target: z.string(),
       scope: researchScopeSchema,
+      dataNote: z.string().optional(),
       backlinks: backlinksProfileOutputSchema,
       ...optionalMetaOutputSchema,
     }),
@@ -161,8 +167,10 @@ export const getBacklinksProfileTool = {
       context.billing,
       { hideSpam: args.hideSpam ?? true },
     );
+    const dataNote = (await usesLocalData()) ? LOCAL_BACKLINKS_NOTE : undefined;
     const text = [
       `Backlinks profile for ${target.displayTarget} (scope: ${target.scope}):`,
+      ...(dataNote ? [`Note: ${dataNote}`] : []),
       `- page: ${backlinks.page}`,
       `- page size: ${backlinks.pageSize}`,
       `- rows returned: ${backlinks.rows.length}`,
@@ -185,6 +193,7 @@ export const getBacklinksProfileTool = {
       structuredContent: {
         target: target.displayTarget,
         scope: target.scope,
+        dataNote,
         backlinks,
       },
     });
