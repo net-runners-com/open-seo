@@ -129,7 +129,10 @@ function AuditDetail({
   // banner and the zero-page support CTA, so the CTA doesn't flash first.
   const showSupportCta =
     (isFailed && resultsQuery.isSuccess && !failedWithResults) ||
-    (isComplete && status && status.pagesCrawled <= 1);
+    // A one-page site that was read is a complete audit, not a blocked one.
+    (isComplete &&
+      resultsQuery.isSuccess &&
+      !resultsQuery.data.pages.some((page) => page.fetchClass === "ok"));
 
   return (
     <div className="px-4 py-4 md:px-6 md:py-6 pb-24 md:pb-8 overflow-auto">

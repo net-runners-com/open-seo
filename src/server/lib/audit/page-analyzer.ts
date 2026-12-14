@@ -164,6 +164,8 @@ export function analyzeHtml(
                 alt: "alt" in attribs ? attribs["alt"] : null,
               });
             }
+            // A logo heading is read out, and indexed, by its alternative text.
+            if (openH1 && attribs["alt"]) openH1.push(attribs["alt"]);
             break;
           case "script":
             if (attribs["type"] === "application/ld+json") {
@@ -235,7 +237,7 @@ export function analyzeHtml(
 
   const rawText = (sawBody ? bodyParts : fallbackParts).join("");
   const bodyText = rawText.replace(/\s+/g, " ").trim();
-  const wordCount = bodyText ? bodyText.split(/\s+/).length : 0;
+  const wordCount = countWords(bodyText);
 
   return {
     url: pageUrl,
@@ -258,4 +260,19 @@ export function analyzeHtml(
     hasStructuredData,
     hreflangTags,
   };
+}
+
+const UNSPACED_SCRIPTS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/gu;
+
+/** Chinese and Japanese have no spaces: two characters make about one word. */
+function countWords(text: string): number {
+  const unspaced = text.match(UNSPACED_SCRIPTS)?.length ?? 0;
+  const spaced = text
+    .replace(UNSPACED_SCRIPTS, " ")
+    // Their punctuation stands between characters, not between words.
+    .replace(/[\u3000-\u303f\uff00-\uffef]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return spaced + Math.ceil(unspaced / 2);
 }

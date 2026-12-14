@@ -207,6 +207,22 @@ describe("analyzeHtml parity with the DOM reference", () => {
   });
 });
 
+describe("analyzeHtml on Japanese pages", () => {
+  const analyze = (body: string) =>
+    analyzeHtml(`<body>${body}</body>`, PAGE_URL, 200, 0);
+
+  it("counts text written without spaces, two characters to a word", () => {
+    expect(analyze(`<p>${"建築工事".repeat(100)}</p>`).wordCount).toBe(200);
+    expect(analyze("<p>内装、工事。 and repair</p>").wordCount).toBe(4);
+  });
+
+  it("reads a logo heading by its alternative text", () => {
+    expect(
+      analyze(`<h1><img src="/logo.png" alt="サンプル株式会社"></h1>`).h1s,
+    ).toEqual(["サンプル株式会社"]);
+  });
+});
+
 describe("analyzeHtml extraction caps", () => {
   it("caps links and images per page", () => {
     const links = Array.from(
